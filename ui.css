@@ -294,6 +294,9 @@ footer.app-footer { margin-top: auto; padding: 12px 16px!important; border-top: 
   header { padding: 14px 12px!important; }
   header > div:first-child { align-items: flex-start; gap: 14px!important; }
   header > div:first-child > div:first-child { min-width: 0; }
+  header > div:first-child > div:first-child > div:last-child > div:first-child { flex-wrap: wrap; gap: 5px!important; }
+  #simStatusBadge,#llmModeBadge { flex-shrink: 0; white-space: nowrap; }
+  #llmModeBadge { padding: 4px 7px!important; font-size: 8px!important; }
   header > div:first-child > div:last-child { display: grid!important; grid-template-columns: repeat(2,minmax(0,1fr)); justify-content: stretch; width: 100%; }
   header > div:first-child > div:last-child button { justify-content: center; min-width: 0; }
   header > div:first-child > div:last-child > span { display: none!important; }
