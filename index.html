@@ -8,7 +8,6 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <script src="https://unpkg.com/lucide@latest"></script>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <style>
@@ -38,6 +37,7 @@
         <div>
           <div class="flex items-center gap-2">
             <h1 class="text-base font-bold tracking-tight text-white">ResQSwarm</h1>
+            <span class="live-dot" aria-hidden="true"></span>
             <span id="simStatusBadge" class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">AUTONOMOUS LIVE</span>
             <span id="llmModeBadge" class="text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700 cursor-pointer" title="Configure AI reasoning mode">Mode: Rule-Based Swarm</span>
           </div>
@@ -190,6 +190,8 @@
       </div>
     </div>
   </section>
+
+  <footer class="app-footer">Built for [Hackathon Name] | Multi-Agent Emergency Response</footer>
 
   <!-- TOAST CONTAINER -->
   <div id="toastContainer" class="fixed top-20 right-4 z-[1000] flex flex-col gap-2 w-80 pointer-events-none"></div>
@@ -1723,6 +1725,5 @@
   setInterval(simTick, 550);
 })();
 </script>
-  <script src="ui.js"></script>
 </body>
 </html>
