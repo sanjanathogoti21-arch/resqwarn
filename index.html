@@ -5,6 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ResQSwarm — Autonomous Emergency Response &amp; Supply Chain Swarm</title>
   <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script src="https://unpkg.com/lucide@latest"></script>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <style>
@@ -22,6 +26,7 @@
     .wh-marker { display: flex; align-items: center; justify-content: center; border-radius: 6px; background: #1e293b; border: 2px solid #6366f1; color: #c7d2fe; font-size: 11px; font-weight: 700; box-shadow: 0 2px 8px rgba(0,0,0,0.6); }
     .zone-label { background: rgba(15,23,42,0.88); border: 1px solid #334155; color: #f8fafc; padding: 1px 6px; border-radius: 4px; font-size: 10px; font-weight: 600; white-space: nowrap; }
   </style>
+  <link rel="stylesheet" href="ui.css" />
 </head>
 <body class="min-h-screen flex flex-col overflow-x-hidden">
 
@@ -1718,5 +1723,6 @@
   setInterval(simTick, 550);
 })();
 </script>
+  <script src="ui.js"></script>
 </body>
 </html>
