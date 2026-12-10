@@ -60,8 +60,17 @@
       </div>
     </div>
 
+    <nav class="command-nav" aria-label="Dashboard sections">
+      <a href="#overviewMetrics">Overview</a>
+      <a href="#map">Tactical Map</a>
+      <a href="#hazardPanel">Hazard Watch</a>
+      <a href="#reliefOperations">Relief Orders</a>
+      <a href="#inventorySection">Inventory</a>
+      <a href="#agentSwarm">Agent Swarm</a>
+    </nav>
+
     <!-- KPI STRIP -->
-    <div class="grid grid-cols-2 sm:grid-cols-5 gap-2">
+    <div id="overviewMetrics" class="grid grid-cols-2 sm:grid-cols-5 gap-2">
       <div class="bg-slate-950/70 border border-slate-800/80 rounded-md px-3 py-1.5 flex items-center justify-between">
         <span class="text-[11px] text-slate-400">Active Orders</span>
         <span id="kpiActive" class="text-sm font-bold text-cyan-400">0</span>
@@ -95,7 +104,7 @@
   <main class="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-2.5 p-2.5 min-h-[620px]">
     <!-- LEFT PANEL: WEATHER & INVENTORY -->
     <section class="lg:col-span-3 flex flex-col gap-2.5 min-h-[380px] lg:max-h-[640px]">
-      <div class="bg-slate-900/90 border border-slate-800 rounded-lg flex flex-col flex-1 overflow-hidden">
+      <div id="hazardPanel" class="bg-slate-900/90 border border-slate-800 rounded-lg flex flex-col flex-1 overflow-hidden">
         <div class="px-3 py-2 border-b border-slate-800 flex items-center justify-between">
           <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-300">🌦 Zone Weather &amp; Hazards</h2>
           <button id="btnRefreshWeather" class="text-[10px] text-cyan-400 hover:underline">Sync Open-Meteo</button>
@@ -103,7 +112,7 @@
         <div id="weatherList" class="p-2 space-y-1.5 overflow-y-auto scrollbar-thin flex-1"></div>
       </div>
 
-      <div class="bg-slate-900/90 border border-slate-800 rounded-lg flex flex-col flex-1 overflow-hidden">
+      <div id="inventorySection" class="bg-slate-900/90 border border-slate-800 rounded-lg flex flex-col flex-1 overflow-hidden">
         <div class="px-3 py-2 border-b border-slate-800 flex items-center justify-between">
           <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-300">📦 Warehouse Inventory</h2>
           <span id="lowStockBadge" class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400">0 alerts</span>
@@ -126,7 +135,7 @@
     </section>
 
     <!-- RIGHT PANEL: AGENT COMMUNICATION FEED -->
-    <section class="lg:col-span-4 bg-slate-900/90 border border-slate-800 rounded-lg flex flex-col min-h-[380px] lg:max-h-[640px] overflow-hidden">
+    <section id="agentSwarm" class="lg:col-span-4 bg-slate-900/90 border border-slate-800 rounded-lg flex flex-col min-h-[380px] lg:max-h-[640px] overflow-hidden">
       <div class="px-3 py-2 border-b border-slate-800 flex items-center justify-between gap-2">
         <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-300">🤖 Swarm Agent Feed</h2>
         <select id="agentFilter" class="bg-slate-950 border border-slate-700 rounded text-[11px] px-2 py-0.5 text-slate-300">
@@ -144,7 +153,7 @@
   </main>
 
   <!-- BOTTOM PANEL: ORDERS & FLEET -->
-  <section class="px-2.5 pb-3">
+  <section id="reliefOperations" class="px-2.5 pb-3">
     <div class="bg-slate-900/90 border border-slate-800 rounded-lg overflow-hidden">
       <div class="px-3 py-2 border-b border-slate-800 flex items-center justify-between">
         <div class="flex items-center gap-2">
