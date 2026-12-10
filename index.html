@@ -1,0 +1,1722 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ResQSwarm — Autonomous Emergency Response &amp; Supply Chain Swarm</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <style>
+    :root { color-scheme: dark; }
+    body { background: #070b14; color: #e2e8f0; font-family: Inter, system-ui, -apple-system, sans-serif; }
+    .leaflet-container { background: #090f1d; font-family: inherit; }
+    .scrollbar-thin::-webkit-scrollbar { width: 6px; height: 6px; }
+    .scrollbar-thin::-webkit-scrollbar-track { background: #0f172a; }
+    .scrollbar-thin::-webkit-scrollbar-thumb { background: #334155; border-radius: 9999px; }
+    @keyframes pulseRing { 0% { transform: scale(0.9); opacity: 0.9; } 70% { transform: scale(1.35); opacity: 0.2; } 100% { transform: scale(0.9); opacity: 0.9; } }
+    @keyframes slideIn { from { opacity: 0; transform: translateX(16px); } to { opacity: 1; transform: translateX(0); } }
+    .toast-enter { animation: slideIn 0.25s ease-out forwards; }
+    .vehicle-marker { display: flex; align-items: center; justify-content: center; border-radius: 9999px; border: 2px solid #0f172a; box-shadow: 0 2px 10px rgba(0,0,0,0.65); font-size: 13px; transition: transform 0.2s; }
+    .vehicle-stuck { animation: pulseRing 1.2s infinite; border-color: #ef4444 !important; }
+    .wh-marker { display: flex; align-items: center; justify-content: center; border-radius: 6px; background: #1e293b; border: 2px solid #6366f1; color: #c7d2fe; font-size: 11px; font-weight: 700; box-shadow: 0 2px 8px rgba(0,0,0,0.6); }
+    .zone-label { background: rgba(15,23,42,0.88); border: 1px solid #334155; color: #f8fafc; padding: 1px 6px; border-radius: 4px; font-size: 10px; font-weight: 600; white-space: nowrap; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col overflow-x-hidden">
+
+  <!-- TOP BAR -->
+  <header class="bg-slate-900/95 border-b border-slate-800 px-4 py-2.5 flex flex-col gap-2 z-30">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-lg bg-gradient-to-br from-cyan-500 to-blue-600 flex items-center justify-center font-bold text-white shadow-lg shadow-cyan-500/20">RS</div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-base font-bold tracking-tight text-white">ResQSwarm</h1>
+            <span id="simStatusBadge" class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">AUTONOMOUS LIVE</span>
+            <span id="llmModeBadge" class="text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700 cursor-pointer" title="Configure AI reasoning mode">Mode: Rule-Based Swarm</span>
+          </div>
+          <p class="text-[11px] text-slate-400">Coastal AP/Telangana Disaster Relief Logistics Swarm • Tick #<span id="tickCount">0</span></p>
+        </div>
+      </div>
+
+      <!-- CONTROLS -->
+      <div class="flex flex-wrap items-center gap-1.5">
+        <button id="btnRunDemo" class="px-3 py-1.5 rounded-md text-xs font-semibold bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white shadow">▶ Run Demo</button>
+        <button id="btnStartPause" class="px-2.5 py-1.5 rounded-md text-xs font-medium bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200">⏸ Pause</button>
+        <button id="btnReset" class="px-2.5 py-1.5 rounded-md text-xs font-medium bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200">↺ Reset</button>
+        <button id="btnSpeed" class="px-2.5 py-1.5 rounded-md text-xs font-medium bg-slate-800 hover:bg-slate-700 border border-slate-700 text-cyan-300">1x</button>
+        <button id="btnOverride" class="px-2.5 py-1.5 rounded-md text-xs font-medium bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300">Manual Override: OFF</button>
+        <span class="h-4 w-px bg-slate-700 mx-0.5 hidden sm:inline-block"></span>
+        <button id="btnTriggerFlood" class="px-2.5 py-1.5 rounded-md text-xs font-medium bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-300">🌊 Trigger Disaster</button>
+        <button id="btnBlockRoad" class="px-2.5 py-1.5 rounded-md text-xs font-medium bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-300">🚧 Block Road</button>
+        <button id="btnBreakdown" class="px-2.5 py-1.5 rounded-md text-xs font-medium bg-orange-500/15 hover:bg-orange-500/25 border border-orange-500/30 text-orange-300">🔧 Vehicle Breakdown</button>
+        <button id="btnNewRequest" class="px-2.5 py-1.5 rounded-md text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white">+ New Relief Request</button>
+      </div>
+    </div>
+
+    <!-- KPI STRIP -->
+    <div class="grid grid-cols-2 sm:grid-cols-5 gap-2">
+      <div class="bg-slate-950/70 border border-slate-800/80 rounded-md px-3 py-1.5 flex items-center justify-between">
+        <span class="text-[11px] text-slate-400">Active Orders</span>
+        <span id="kpiActive" class="text-sm font-bold text-cyan-400">0</span>
+      </div>
+      <div class="bg-slate-950/70 border border-slate-800/80 rounded-md px-3 py-1.5 flex items-center justify-between">
+        <span class="text-[11px] text-slate-400">Delivered</span>
+        <span id="kpiDelivered" class="text-sm font-bold text-emerald-400">0</span>
+      </div>
+      <div class="bg-slate-950/70 border border-slate-800/80 rounded-md px-3 py-1.5 flex items-center justify-between">
+        <span class="text-[11px] text-slate-400">Avg Response</span>
+        <span id="kpiAvgTime" class="text-sm font-bold text-amber-300">—</span>
+      </div>
+      <div class="bg-slate-950/70 border border-slate-800/80 rounded-md px-3 py-1.5 flex items-center justify-between">
+        <span class="text-[11px] text-slate-400">People Helped</span>
+        <span id="kpiPeople" class="text-sm font-bold text-indigo-300">0</span>
+      </div>
+      <div class="bg-slate-950/70 border border-slate-800/80 rounded-md px-3 py-1.5 flex items-center justify-between col-span-2 sm:col-span-1">
+        <span class="text-[11px] text-slate-400">Supplies Delivered</span>
+        <span id="kpiSupplies" class="text-sm font-bold text-teal-300">0</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- DEMO PROGRESS BANNER -->
+  <div id="demoBanner" class="hidden bg-cyan-950/60 border-b border-cyan-700/50 px-4 py-1.5 text-xs text-cyan-200 flex items-center justify-between">
+    <div><span class="font-bold text-cyan-400">DEMO SCENARIO:</span> <span id="demoStepText">Initializing...</span></div>
+    <span id="demoStepCounter" class="text-[11px] font-mono text-cyan-300">Step 1/7</span>
+  </div>
+
+  <!-- MAIN WORKSPACE -->
+  <main class="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-2.5 p-2.5 min-h-[620px]">
+    <!-- LEFT PANEL: WEATHER & INVENTORY -->
+    <section class="lg:col-span-3 flex flex-col gap-2.5 min-h-[380px] lg:max-h-[640px]">
+      <div class="bg-slate-900/90 border border-slate-800 rounded-lg flex flex-col flex-1 overflow-hidden">
+        <div class="px-3 py-2 border-b border-slate-800 flex items-center justify-between">
+          <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-300">🌦 Zone Weather &amp; Hazards</h2>
+          <button id="btnRefreshWeather" class="text-[10px] text-cyan-400 hover:underline">Sync Open-Meteo</button>
+        </div>
+        <div id="weatherList" class="p-2 space-y-1.5 overflow-y-auto scrollbar-thin flex-1"></div>
+      </div>
+
+      <div class="bg-slate-900/90 border border-slate-800 rounded-lg flex flex-col flex-1 overflow-hidden">
+        <div class="px-3 py-2 border-b border-slate-800 flex items-center justify-between">
+          <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-300">📦 Warehouse Inventory</h2>
+          <span id="lowStockBadge" class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400">0 alerts</span>
+        </div>
+        <div id="inventoryList" class="p-2 space-y-2 overflow-y-auto scrollbar-thin flex-1"></div>
+      </div>
+    </section>
+
+    <!-- CENTER: LIVE MAP -->
+    <section class="lg:col-span-5 bg-slate-900/90 border border-slate-800 rounded-lg relative overflow-hidden min-h-[420px] lg:min-h-[640px]">
+      <div id="map" class="w-full h-full min-h-[420px]"></div>
+      <!-- MAP LEGEND -->
+      <div class="absolute bottom-3 left-3 z-[400] bg-slate-950/90 border border-slate-700/80 rounded-md p-2 text-[10px] space-y-1 pointer-events-none">
+        <div class="font-semibold text-slate-300 mb-0.5">Network Legend</div>
+        <div class="flex items-center gap-2"><span class="w-4 h-0.5 bg-cyan-400 inline-block"></span> Primary Route</div>
+        <div class="flex items-center gap-2"><span class="w-4 h-0.5 border-t-2 border-dashed border-amber-400 inline-block"></span> Alternate Route</div>
+        <div class="flex items-center gap-2"><span class="w-4 h-1 bg-red-500 inline-block"></span> Blocked Road</div>
+        <div class="flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-sm bg-indigo-500 inline-block"></span> Warehouse &nbsp; 🚚🚐🚁🚤 Fleet</div>
+      </div>
+    </section>
+
+    <!-- RIGHT PANEL: AGENT COMMUNICATION FEED -->
+    <section class="lg:col-span-4 bg-slate-900/90 border border-slate-800 rounded-lg flex flex-col min-h-[380px] lg:max-h-[640px] overflow-hidden">
+      <div class="px-3 py-2 border-b border-slate-800 flex items-center justify-between gap-2">
+        <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-300">🤖 Swarm Agent Feed</h2>
+        <select id="agentFilter" class="bg-slate-950 border border-slate-700 rounded text-[11px] px-2 py-0.5 text-slate-300">
+          <option value="ALL">All Agents</option>
+          <option value="Coordinator">Coordinator</option>
+          <option value="Weather">Weather</option>
+          <option value="Inventory">Inventory</option>
+          <option value="Fleet">Fleet</option>
+          <option value="Route">Route</option>
+          <option value="Demand">Demand</option>
+        </select>
+      </div>
+      <div id="agentFeed" class="p-2.5 space-y-2 overflow-y-auto scrollbar-thin flex-1"></div>
+    </section>
+  </main>
+
+  <!-- BOTTOM PANEL: ORDERS & FLEET -->
+  <section class="px-2.5 pb-3">
+    <div class="bg-slate-900/90 border border-slate-800 rounded-lg overflow-hidden">
+      <div class="px-3 py-2 border-b border-slate-800 flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <button id="tabOrders" class="px-3 py-1 rounded text-xs font-semibold bg-cyan-500/20 text-cyan-300 border border-cyan-500/30">Relief Orders (<span id="ordersCount">0</span>)</button>
+          <button id="tabFleet" class="px-3 py-1 rounded text-xs font-medium text-slate-400 hover:text-slate-200">Fleet Status (<span id="fleetCount">0</span>)</button>
+        </div>
+        <span class="text-[11px] text-slate-400">Click "Why?" on any order to inspect Coordinator reasoning</span>
+      </div>
+
+      <div id="ordersPane" class="overflow-x-auto max-h-60 overflow-y-auto scrollbar-thin">
+        <table class="w-full text-left text-xs">
+          <thead class="bg-slate-950/80 text-slate-400 sticky top-0">
+            <tr>
+              <th class="px-3 py-2">Order</th>
+              <th class="px-3 py-2">Target Zone</th>
+              <th class="px-3 py-2">Cargo</th>
+              <th class="px-3 py-2">Source</th>
+              <th class="px-3 py-2">Vehicle</th>
+              <th class="px-3 py-2">ETA / Dist</th>
+              <th class="px-3 py-2">Status</th>
+              <th class="px-3 py-2 text-right">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="ordersBody" class="divide-y divide-slate-800/70"></tbody>
+        </table>
+      </div>
+
+      <div id="fleetPane" class="hidden overflow-x-auto max-h-60 overflow-y-auto scrollbar-thin">
+        <table class="w-full text-left text-xs">
+          <thead class="bg-slate-950/80 text-slate-400 sticky top-0">
+            <tr>
+              <th class="px-3 py-2">Vehicle</th>
+              <th class="px-3 py-2">Type</th>
+              <th class="px-3 py-2">Status</th>
+              <th class="px-3 py-2">Load / Cap</th>
+              <th class="px-3 py-2">Fuel / Bat</th>
+              <th class="px-3 py-2">Speed</th>
+              <th class="px-3 py-2">Location / Assignment</th>
+            </tr>
+          </thead>
+          <tbody id="fleetBody" class="divide-y divide-slate-800/70"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- TOAST CONTAINER -->
+  <div id="toastContainer" class="fixed top-20 right-4 z-[1000] flex flex-col gap-2 w-80 pointer-events-none"></div>
+
+  <!-- MODAL BACKDROP -->
+  <div id="modalBackdrop" class="hidden fixed inset-0 bg-black/70 backdrop-blur-sm z-[900] flex items-center justify-center p-4">
+    <div id="modalBox" class="bg-slate-900 border border-slate-700 rounded-xl max-w-md w-full p-4 shadow-2xl">
+      <div class="flex items-center justify-between mb-3">
+        <h3 id="modalTitle" class="text-sm font-bold text-white">Modal</h3>
+        <button id="modalClose" class="text-slate-400 hover:text-white text-lg leading-none">&times;</button>
+      </div>
+      <div id="modalContent"></div>
+    </div>
+  </div>
+
+<script>
+(() => {
+  'use strict';
+
+  // =========================================================================
+  // 1. SEED DATA (Telangana / Andhra Pradesh Coastal Corridor)
+  // =========================================================================
+  const SUPPLY_TYPES = [
+    { key: 'water', label: 'Water Kits', unit: 'kits', color: 'bg-cyan-500' },
+    { key: 'food', label: 'Food Packs', unit: 'packs', color: 'bg-emerald-500' },
+    { key: 'medical', label: 'Medical Kits', unit: 'kits', color: 'bg-rose-500' },
+    { key: 'blankets', label: 'Blankets', unit: 'pcs', color: 'bg-indigo-500' },
+    { key: 'fuel', label: 'Fuel Cans', unit: 'L', color: 'bg-amber-500' },
+    { key: 'tents', label: 'Shelter Tents', unit: 'tents', color: 'bg-violet-500' }
+  ];
+
+  const ROAD_NODES = [
+    { id: 'N1',  name: 'Vijayawada',       lat: 16.5062, lng: 80.6480 },
+    { id: 'N2',  name: 'Amaravati',        lat: 16.5131, lng: 80.5165 },
+    { id: 'N3',  name: 'Gannavaram',       lat: 16.5350, lng: 80.7980 },
+    { id: 'N4',  name: 'Mangalagiri',      lat: 16.4307, lng: 80.5681 },
+    { id: 'N5',  name: 'Guntur',           lat: 16.3067, lng: 80.4365 },
+    { id: 'N6',  name: 'Vuyyuru',          lat: 16.3680, lng: 80.8470 },
+    { id: 'N7',  name: 'Pamarru',          lat: 16.3230, lng: 80.9620 },
+    { id: 'N8',  name: 'Tenali',           lat: 16.2428, lng: 80.6400 },
+    { id: 'N9',  name: 'Vemuru',           lat: 16.1920, lng: 80.7450 },
+    { id: 'N10', name: 'Gudivada',         lat: 16.4345, lng: 80.9931 },
+    { id: 'N11', name: 'Eluru',            lat: 16.7107, lng: 81.0952 },
+    { id: 'N12', name: 'Hanuman Jn',       lat: 16.6300, lng: 80.9600 },
+    { id: 'N13', name: 'Kaikaluru',        lat: 16.5572, lng: 81.2130 },
+    { id: 'N14', name: 'Machilipatnam',    lat: 16.1875, lng: 81.1389 },
+    { id: 'N15', name: 'Bhimavaram',       lat: 16.5449, lng: 81.5212 },
+    { id: 'N16', name: 'Bantumilli',       lat: 16.3550, lng: 81.2800 },
+    { id: 'N17', name: 'Repalle',          lat: 16.0186, lng: 80.8286 },
+    { id: 'N18', name: 'Avanigadda',       lat: 16.0209, lng: 80.9181 },
+    { id: 'N19', name: 'Challapalli',      lat: 16.1150, lng: 80.9350 },
+    { id: 'N20', name: 'Pedana',           lat: 16.2580, lng: 81.1480 }
+  ];
+
+  const SEED_EDGES = [
+    { id: 'E1',  name: 'NH-65 VJA–Vuyyuru',             from: 'N1',  to: 'N6',  distance: 24, risk: 0.1, blocked: false },
+    { id: 'E2',  name: 'NH-65 Vuyyuru–Pamarru',         from: 'N6',  to: 'N7',  distance: 14, risk: 0.1, blocked: false },
+    { id: 'E3',  name: 'NH-65 Pamarru–Machilipatnam',   from: 'N7',  to: 'N14', distance: 25, risk: 0.2, blocked: false },
+    { id: 'E4',  name: 'NH-16 VJA–Gannavaram',          from: 'N1',  to: 'N3',  distance: 17, risk: 0.05, blocked: false },
+    { id: 'E5',  name: 'NH-16 Gannavaram–Hanuman Jn',   from: 'N3',  to: 'N12', distance: 21, risk: 0.1, blocked: false },
+    { id: 'E6',  name: 'NH-16 Hanuman Jn–Eluru',        from: 'N12', to: 'N11', distance: 17, risk: 0.1, blocked: false },
+    { id: 'E7',  name: 'SH-42 VJA–Mangalagiri',         from: 'N1',  to: 'N4',  distance: 12, risk: 0.05, blocked: false },
+    { id: 'E8',  name: 'SH-42 Mangalagiri–Amaravati',   from: 'N4',  to: 'N2',  distance: 11, risk: 0.1, blocked: false },
+    { id: 'E9',  name: 'NH-16 Mangalagiri–Guntur',      from: 'N4',  to: 'N5',  distance: 20, risk: 0.05, blocked: false },
+    { id: 'E10', name: 'SH-48 Amaravati–Guntur',        from: 'N2',  to: 'N5',  distance: 25, risk: 0.1, blocked: false },
+    { id: 'E11', name: 'SH-2 Tenali–Mangalagiri',       from: 'N8',  to: 'N4',  distance: 22, risk: 0.1, blocked: false },
+    { id: 'E12', name: 'SH-2 Tenali–Guntur',            from: 'N8',  to: 'N5',  distance: 23, risk: 0.1, blocked: false },
+    { id: 'E13', name: 'SH-50 Tenali–Vemuru',           from: 'N8',  to: 'N9',  distance: 13, risk: 0.1, blocked: false },
+    { id: 'E14', name: 'SH-50 Vemuru–Challapalli',      from: 'N9',  to: 'N19', distance: 22, risk: 0.15, blocked: false },
+    { id: 'E15', name: 'SH-50 Challapalli–Machilipatnam',from: 'N19',to: 'N14', distance: 24, risk: 0.2, blocked: false },
+    { id: 'E16', name: 'Delta Rd Vemuru–Repalle',       from: 'N9',  to: 'N17', distance: 22, risk: 0.2, blocked: false },
+    { id: 'E17', name: 'NH-216 Repalle–Avanigadda',     from: 'N17', to: 'N18', distance: 11, risk: 0.25, blocked: false },
+    { id: 'E18', name: 'NH-216 Avanigadda–Challapalli', from: 'N18', to: 'N19', distance: 11, risk: 0.2, blocked: false },
+    { id: 'E19', name: 'SH-45 Pamarru–Challapalli',     from: 'N7',  to: 'N19', distance: 23, risk: 0.15, blocked: false },
+    { id: 'E20', name: 'SH-45 Vuyyuru–Gudivada',        from: 'N6',  to: 'N10', distance: 18, risk: 0.1, blocked: false },
+    { id: 'E21', name: 'SH-45 Pamarru–Gudivada',        from: 'N7',  to: 'N10', distance: 13, risk: 0.1, blocked: false },
+    { id: 'E22', name: 'NH-216 Gudivada–Pedana',        from: 'N10', to: 'N20', distance: 26, risk: 0.15, blocked: false },
+    { id: 'E23', name: 'NH-216 Pedana–Machilipatnam',   from: 'N20', to: 'N14', distance: 8,  risk: 0.15, blocked: false },
+    { id: 'E24', name: 'SH-46 Gudivada–Kaikaluru',      from: 'N10', to: 'N13', distance: 27, risk: 0.2, blocked: false },
+    { id: 'E25', name: 'NH-216 Kaikaluru–Bantumilli',   from: 'N13', to: 'N16', distance: 24, risk: 0.2, blocked: false },
+    { id: 'E26', name: 'NH-216 Bantumilli–Pedana',      from: 'N16', to: 'N20', distance: 18, risk: 0.15, blocked: false },
+    { id: 'E27', name: 'NH-216 Kaikaluru–Bhimavaram',   from: 'N13', to: 'N15', distance: 33, risk: 0.15, blocked: false },
+    { id: 'E28', name: 'SH-44 Eluru–Kaikaluru',         from: 'N11', to: 'N13', distance: 22, risk: 0.15, blocked: false },
+    { id: 'E29', name: 'SH-44 Hanuman Jn–Gudivada',     from: 'N12', to: 'N10', distance: 22, risk: 0.1, blocked: false },
+    { id: 'E30', name: 'SH-48 VJA–Tenali',              from: 'N1',  to: 'N8',  distance: 30, risk: 0.1, blocked: false }
+  ];
+
+  const SEED_ZONES = [
+    { id: 'Z-A', name: 'Zone A: Amaravati',     nodeId: 'N2',  lat: 16.5131, lng: 80.5165, population: 4200, hazard: 'LOW', rain: 2, wind: 14, temp: 31, alert: 'Clear' },
+    { id: 'Z-B', name: 'Zone B: Machilipatnam', nodeId: 'N14', lat: 16.1875, lng: 81.1389, population: 9800, hazard: 'LOW', rain: 6, wind: 22, temp: 29, alert: 'Clear' },
+    { id: 'Z-C', name: 'Zone C: Avanigadda',    nodeId: 'N18', lat: 16.0209, lng: 80.9181, population: 5400, hazard: 'LOW', rain: 5, wind: 20, temp: 30, alert: 'Clear' },
+    { id: 'Z-D', name: 'Zone D: Gudivada',      nodeId: 'N10', lat: 16.4345, lng: 80.9931, population: 6100, hazard: 'LOW', rain: 3, wind: 16, temp: 31, alert: 'Clear' },
+    { id: 'Z-E', name: 'Zone E: Repalle',       nodeId: 'N17', lat: 16.0186, lng: 80.8286, population: 4800, hazard: 'LOW', rain: 4, wind: 18, temp: 30, alert: 'Clear' },
+    { id: 'Z-F', name: 'Zone F: Kaikaluru',     nodeId: 'N13', lat: 16.5572, lng: 81.2130, population: 3900, hazard: 'LOW', rain: 4, wind: 17, temp: 30, alert: 'Clear' },
+    { id: 'Z-G', name: 'Zone G: Mangalagiri',   nodeId: 'N4',  lat: 16.4307, lng: 80.5681, population: 5200, hazard: 'LOW', rain: 1, wind: 12, temp: 32, alert: 'Clear' }
+  ];
+
+  const SEED_WAREHOUSES = [
+    { id: 'WH-TNL', name: 'Tenali Forward Hub',     nodeId: 'N8',  lat: 16.2428, lng: 80.6400, cap: 500, stock: { water: 200, food: 260, medical: 50,  blankets: 140, fuel: 120, tents: 55 }, reserved: {} },
+    { id: 'WH-VJA', name: 'Vijayawada Central Depot',nodeId: 'N1',  lat: 16.5062, lng: 80.6480, cap: 800, stock: { water: 650, food: 550, medical: 320, blankets: 380, fuel: 300, tents: 150 }, reserved: {} },
+    { id: 'WH-GNT', name: 'Guntur Logistics Hub',   nodeId: 'N5',  lat: 16.3067, lng: 80.4365, cap: 700, stock: { water: 480, food: 420, medical: 240, blankets: 280, fuel: 220, tents: 110 }, reserved: {} },
+    { id: 'WH-ELR', name: 'Eluru Relief Base',      nodeId: 'N11', lat: 16.7107, lng: 81.0952, cap: 600, stock: { water: 360, food: 340, medical: 180, blankets: 210, fuel: 180, tents: 90 }, reserved: {} },
+    { id: 'WH-BVRM',name: 'Bhimavaram Coastal Hub', nodeId: 'N15', lat: 16.5449, lng: 81.5212, cap: 600, stock: { water: 320, food: 300, medical: 140, blankets: 190, fuel: 160, tents: 80 }, reserved: {} }
+  ];
+
+  const SEED_VEHICLES = [
+    { id: 'VAN-201', type: 'van',   capacity: 250, homeWh: 'WH-TNL', nodeId: 'N8',  speed: 62, fuel: 94 },
+    { id: 'TRK-101', type: 'truck', capacity: 500, homeWh: 'WH-VJA', nodeId: 'N1',  speed: 58, fuel: 92 },
+    { id: 'VAN-202', type: 'van',   capacity: 250, homeWh: 'WH-VJA', nodeId: 'N1',  speed: 65, fuel: 89 },
+    { id: 'TRK-103', type: 'truck', capacity: 450, homeWh: 'WH-GNT', nodeId: 'N5',  speed: 56, fuel: 95 },
+    { id: 'TRK-102', type: 'truck', capacity: 450, homeWh: 'WH-GNT', nodeId: 'N5',  speed: 55, fuel: 90 },
+    { id: 'VAN-203', type: 'van',   capacity: 250, homeWh: 'WH-ELR', nodeId: 'N11', speed: 62, fuel: 88 },
+    { id: 'DRN-301', type: 'drone', capacity: 80,  homeWh: 'WH-TNL', nodeId: 'N8',  speed: 88, fuel: 98 },
+    { id: 'DRN-302', type: 'drone', capacity: 80,  homeWh: 'WH-BVRM',nodeId: 'N15', speed: 88, fuel: 96 },
+    { id: 'BOT-401', type: 'boat',  capacity: 300, homeWh: 'WH-BVRM',nodeId: 'N15', speed: 42, fuel: 91 }
+  ];
+
+  const nodeMap = Object.fromEntries(ROAD_NODES.map(n => [n.id, n]));
+
+  // =========================================================================
+  // 2. MESSAGE BUS (Async Pub/Sub + Stream Logger)
+  // =========================================================================
+  class MessageBus {
+    constructor() {
+      this.subscribers = new Map();
+      this.messages = [];
+      this.seq = 0;
+    }
+    subscribe(topic, fn) {
+      if (!this.subscribers.has(topic)) this.subscribers.set(topic, []);
+      this.subscribers.get(topic).push(fn);
+    }
+    publish({ from_agent, to_agent, message_type, content, reasoning = '' }) {
+      const msg = {
+        id: ++this.seq,
+        timestamp: new Date().toLocaleTimeString('en-GB', { hour12: false }),
+        from_agent,
+        to_agent,
+        message_type,
+        content,
+        reasoning
+      };
+      this.messages.unshift(msg);
+      if (this.messages.length > 200) this.messages.pop();
+      for (const fn of (this.subscribers.get('*') || [])) fn(msg);
+      for (const fn of (this.subscribers.get(to_agent) || [])) fn(msg);
+      for (const fn of (this.subscribers.get(message_type) || [])) fn(msg);
+      return msg;
+    }
+    clear() { this.messages = []; this.seq = 0; }
+  }
+
+  // =========================================================================
+  // 3. SPECIALIZED AGENTS
+  // =========================================================================
+
+  // 3.1 Weather Monitoring Agent
+  class WeatherAgent {
+    constructor(bus) {
+      this.name = 'Weather';
+      this.bus = bus;
+      this.zones = [];
+      this.lastFetch = 0;
+      this.fetching = false;
+      this.reset();
+    }
+    reset() {
+      this.zones = SEED_ZONES.map(z => ({ ...z, disasterOverride: null }));
+      this.lastFetch = 0;
+    }
+    computeHazard(z) {
+      if (z.disasterOverride) return z.disasterOverride;
+      if (z.rain >= 45 || z.wind >= 75 || z.temp >= 45) return 'SEVERE';
+      if (z.rain >= 25 || z.wind >= 50 || z.temp >= 41) return 'HIGH';
+      if (z.rain >= 12 || z.wind >= 32 || z.temp >= 37) return 'MEDIUM';
+      return 'LOW';
+    }
+    async pollWeather(force = false) {
+      const now = Date.now();
+      if (!force && now - this.lastFetch < 25000) {
+        // Light simulation drift between Open-Meteo polls
+        for (const z of this.zones) {
+          if (!z.disasterOverride) {
+            z.rain = Math.max(0, +(z.rain + (Math.random() - 0.5) * 1.4).toFixed(1));
+            z.wind = Math.max(5, +(z.wind + (Math.random() - 0.5) * 2).toFixed(1));
+          }
+        }
+        return;
+      }
+      if (this.fetching) return;
+      this.fetching = true;
+      this.lastFetch = now;
+      try {
+        const lats = this.zones.map(z => z.lat).join(',');
+        const lngs = this.zones.map(z => z.lng).join(',');
+        const ctrl = new AbortController();
+        const t = setTimeout(() => ctrl.abort(), 3000);
+        const res = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lats}&longitude=${lngs}&current=temperature_2m,rain,wind_speed_10m`, { signal: ctrl.signal });
+        clearTimeout(t);
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const data = await res.json();
+        const arr = Array.isArray(data) ? data : [data];
+        arr.forEach((item, idx) => {
+          const z = this.zones[idx];
+          if (!z || z.disasterOverride || !item.current) return;
+          const prev = z.hazard;
+          z.temp = Math.round(item.current.temperature_2m ?? z.temp);
+          z.rain = +(item.current.rain ?? z.rain).toFixed(1);
+          z.wind = +(item.current.wind_speed_10m ?? z.wind).toFixed(1);
+          z.hazard = this.computeHazard(z);
+          if (z.hazard !== prev) {
+            this.bus.publish({
+              from_agent: this.name, to_agent: 'All', message_type: 'hazard_update',
+              content: `${z.name} hazard shifted ${prev} → ${z.hazard} (Rain ${z.rain}mm, Wind ${z.wind}km/h).`,
+              reasoning: 'Live Open-Meteo telemetry crossed regional weather severity threshold.'
+            });
+          }
+        });
+      } catch {
+        // Fallback to simulated coastal weather
+        for (const z of this.zones) {
+          if (z.disasterOverride) continue;
+          const prev = z.hazard;
+          z.rain = Math.max(0, +(z.rain + (Math.random() - 0.48) * 2).toFixed(1));
+          z.wind = Math.max(8, +(z.wind + (Math.random() - 0.48) * 3).toFixed(1));
+          z.hazard = this.computeHazard(z);
+          if (z.hazard !== prev) {
+            this.bus.publish({
+              from_agent: this.name, to_agent: 'All', message_type: 'hazard_update',
+              content: `${z.name} hazard updated ${prev} → ${z.hazard} (simulated telemetry).`,
+              reasoning: 'Open-Meteo unavailable; using deterministic local coastal weather model.'
+            });
+          }
+        }
+      } finally {
+        this.fetching = false;
+      }
+    }
+    triggerDisaster(zoneId, type, severity = 'SEVERE') {
+      const z = this.zones.find(x => x.id === zoneId);
+      if (!z) return null;
+      const prev = z.hazard;
+      z.disasterOverride = severity;
+      z.hazard = severity;
+      if (type === 'flood') { z.rain = severity === 'SEVERE' ? 84 : 42; z.wind = 48; z.alert = 'Flash Flood Warning'; }
+      else if (type === 'cyclone') { z.rain = 68; z.wind = severity === 'SEVERE' ? 112 : 65; z.alert = 'Cyclone Gale Alert'; }
+      else if (type === 'heatwave') { z.temp = 47; z.rain = 0; z.wind = 14; z.alert = 'Extreme Heatwave'; }
+      else { z.rain = 54; z.wind = 38; z.alert = 'Landslide & Debris Alert'; }
+
+      this.bus.publish({
+        from_agent: this.name, to_agent: 'Coordinator', message_type: 'hazard_update',
+        content: `ALERT: ${type.toUpperCase()} hit ${z.name}! Hazard ${prev} → ${severity} (Rain ${z.rain}mm/h, Wind ${z.wind}km/h).`,
+        reasoning: `Threshold breach detected at ${z.name} (${z.population.toLocaleString()} residents at risk). Broadcasting to Route & Coordinator agents.`
+      });
+      return z;
+    }
+    getZone(zoneId) { return this.zones.find(z => z.id === zoneId); }
+    getZoneHazardByNode(nodeId) {
+      const z = this.zones.find(x => x.nodeId === nodeId);
+      return z ? z.hazard : 'LOW';
+    }
+  }
+
+  // 3.2 Inventory Agent
+  class InventoryAgent {
+    constructor(bus) {
+      this.name = 'Inventory';
+      this.bus = bus;
+      this.warehouses = [];
+      this.lowAlerted = new Set();
+      this.reset();
+    }
+    reset() {
+      this.warehouses = SEED_WAREHOUSES.map(w => ({
+        ...w,
+        stock: { ...w.stock },
+        reserved: { water: 0, food: 0, medical: 0, blankets: 0, fuel: 0, tents: 0 }
+      }));
+      this.lowAlerted.clear();
+    }
+    available(wh, supplyType) {
+      return Math.max(0, (wh.stock[supplyType] || 0) - (wh.reserved[supplyType] || 0));
+    }
+    querySources(items, targetNodeId, routeAgent) {
+      const candidates = this.warehouses.map(wh => {
+        const route = routeAgent.dijkstra(wh.nodeId, targetNodeId, false);
+        const dist = route ? route.distanceKm : 9999;
+        const canSupply = {};
+        let totalUseful = 0;
+        for (const it of items) {
+          const av = this.available(wh, it.supplyType);
+          const take = Math.min(av, it.quantity);
+          canSupply[it.supplyType] = take;
+          totalUseful += take;
+        }
+        return { warehouse: wh, dist, canSupply, totalUseful, reachable: !!route };
+      }).filter(c => c.totalUseful > 0 && c.reachable);
+      candidates.sort((a, b) => a.dist - b.dist);
+      return candidates;
+    }
+    reserve(whId, cargo) {
+      const wh = this.warehouses.find(w => w.id === whId);
+      if (!wh) return false;
+      for (const [k, qty] of Object.entries(cargo)) {
+        if (this.available(wh, k) < qty) return false;
+      }
+      for (const [k, qty] of Object.entries(cargo)) {
+        wh.reserved[k] = (wh.reserved[k] || 0) + qty;
+      }
+      return true;
+    }
+    commitDelivery(whId, cargo) {
+      const wh = this.warehouses.find(w => w.id === whId);
+      if (!wh) return;
+      for (const [k, qty] of Object.entries(cargo)) {
+        wh.stock[k] = Math.max(0, (wh.stock[k] || 0) - qty);
+        wh.reserved[k] = Math.max(0, (wh.reserved[k] || 0) - qty);
+        const alertKey = `${wh.id}:${k}`;
+        if (wh.stock[k] < 60 && !this.lowAlerted.has(alertKey)) {
+          this.lowAlerted.add(alertKey);
+          this.bus.publish({
+            from_agent: this.name, to_agent: 'Coordinator', message_type: 'low_stock_alert',
+            content: `Low stock alert at ${wh.name}: ${k} down to ${wh.stock[k]} units.`,
+            reasoning: 'Post-delivery stock dropped below critical 60-unit safety threshold.'
+          });
+        }
+      }
+    }
+    release(whId, cargo) {
+      const wh = this.warehouses.find(w => w.id === whId);
+      if (!wh) return;
+      for (const [k, qty] of Object.entries(cargo)) {
+        wh.reserved[k] = Math.max(0, (wh.reserved[k] || 0) - qty);
+      }
+    }
+    getLowAlertsCount() {
+      let count = 0;
+      for (const wh of this.warehouses) {
+        for (const s of SUPPLY_TYPES) {
+          if (this.available(wh, s.key) < 60) count++;
+        }
+      }
+      return count;
+    }
+  }
+
+  // 3.3 Route Planning Agent (Risk-Weighted Dijkstra)
+  class RouteAgent {
+    constructor(bus, weatherAgent) {
+      this.name = 'Route';
+      this.bus = bus;
+      this.weather = weatherAgent;
+      this.edges = [];
+      this.reset();
+    }
+    reset() {
+      this.edges = SEED_EDGES.map(e => ({ ...e }));
+    }
+    hazardWeight(hazard) {
+      if (hazard === 'SEVERE') return 1.8;
+      if (hazard === 'HIGH') return 0.9;
+      if (hazard === 'MEDIUM') return 0.35;
+      return 0;
+    }
+    dijkstra(startId, endId, allowDirectAir = false, penalizedEdgeIds = new Set()) {
+      if (startId === endId) {
+        return { nodeIds: [startId], edgeIds: [], distanceKm: 0, riskScore: 0, etaMin: 0 };
+      }
+      if (allowDirectAir) {
+        const a = nodeMap[startId], b = nodeMap[endId];
+        const dist = Math.max(5, Math.round(haversineKm(a.lat, a.lng, b.lat, b.lng)));
+        return { nodeIds: [startId, endId], edgeIds: [], distanceKm: dist, riskScore: 0.1, etaMin: Math.round((dist / 88) * 60), air: true };
+      }
+      const distCost = {}, realDist = {}, riskSum = {}, prev = {}, prevEdge = {};
+      const unvisited = new Set(ROAD_NODES.map(n => n.id));
+      for (const id of unvisited) distCost[id] = Infinity;
+      distCost[startId] = 0;
+      realDist[startId] = 0;
+      riskSum[startId] = 0;
+
+      while (unvisited.size) {
+        let u = null, best = Infinity;
+        for (const id of unvisited) {
+          if (distCost[id] < best) { best = distCost[id]; u = id; }
+        }
+        if (u === null || best === Infinity || u === endId) break;
+        unvisited.delete(u);
+
+        for (const e of this.edges) {
+          if (e.blocked) continue;
+          const v = e.from === u ? e.to : (e.to === u ? e.from : null);
+          if (!v || !unvisited.has(v)) continue;
+          const hazPenalty = this.hazardWeight(this.weather.getZoneHazardByNode(v));
+          const extra = penalizedEdgeIds.has(e.id) ? 3.5 : 0;
+          const weight = e.distance * (1 + e.risk + hazPenalty + extra);
+          const alt = distCost[u] + weight;
+          if (alt < distCost[v]) {
+            distCost[v] = alt;
+            realDist[v] = realDist[u] + e.distance;
+            riskSum[v] = riskSum[u] + e.risk + hazPenalty * 0.25;
+            prev[v] = u;
+            prevEdge[v] = e.id;
+          }
+        }
+      }
+
+      if (distCost[endId] === Infinity) return null;
+      const nodeIds = [], edgeIds = [];
+      let cur = endId;
+      while (cur) {
+        nodeIds.unshift(cur);
+        if (prevEdge[cur]) edgeIds.unshift(prevEdge[cur]);
+        cur = prev[cur];
+      }
+      return {
+        nodeIds,
+        edgeIds,
+        distanceKm: Math.round(realDist[endId]),
+        riskScore: +(riskSum[endId] / Math.max(1, edgeIds.length)).toFixed(2),
+        etaMin: Math.round((realDist[endId] / 55) * 60)
+      };
+    }
+    planRoutes(startId, endId, vehicleType = 'truck') {
+      const isDrone = vehicleType === 'drone';
+      const primary = this.dijkstra(startId, endId, isDrone);
+      if (!primary) return null;
+      let alternate = null;
+      if (!isDrone && primary.edgeIds.length > 0) {
+        const pen = new Set(primary.edgeIds.slice(Math.floor(primary.edgeIds.length / 2)));
+        const alt = this.dijkstra(startId, endId, false, pen);
+        if (alt && alt.nodeIds.join(',') !== primary.nodeIds.join(',')) {
+          alternate = alt;
+        }
+      }
+      return { primary, alternate };
+    }
+    setEdgeBlocked(edgeId, blocked) {
+      const e = this.edges.find(x => x.id === edgeId);
+      if (!e) return null;
+      e.blocked = blocked;
+      this.bus.publish({
+        from_agent: this.name, to_agent: 'Coordinator', message_type: blocked ? 'road_blocked' : 'road_cleared',
+        content: `${e.name} is now ${blocked ? 'BLOCKED (flood/debris)' : 'OPEN'}.`,
+        reasoning: blocked ? 'Segment excluded from Dijkstra routing graph; checking active vehicle paths.' : 'Segment restored to routing graph.'
+      });
+      return e;
+    }
+  }
+
+  // 3.4 Fleet Tracking Agent
+  class FleetAgent {
+    constructor(bus) {
+      this.name = 'Fleet';
+      this.bus = bus;
+      this.vehicles = [];
+      this.reset();
+    }
+    reset() {
+      this.vehicles = SEED_VEHICLES.map(v => {
+        const n = nodeMap[v.nodeId];
+        return {
+          ...v,
+          lat: n.lat,
+          lng: n.lng,
+          status: 'idle',
+          currentLoad: 0,
+          assignedOrderId: null,
+          route: null,
+          alternateRoute: null,
+          routeIdx: 0,
+          edgeProgress: 0
+        };
+      });
+    }
+    findBestVehicle(whNodeId, requiredUnits, routeAgent) {
+      const idle = this.vehicles.filter(v => v.status === 'idle' && v.fuel > 15);
+      const scored = [];
+      for (const v of idle) {
+        if (v.nodeId === whNodeId) {
+          scored.push({ vehicle: v, dist: 0, fit: Math.min(v.capacity, requiredUnits) });
+        } else {
+          const r = routeAgent.dijkstra(v.nodeId, whNodeId, v.type === 'drone');
+          if (r) scored.push({ vehicle: v, dist: r.distanceKm, fit: Math.min(v.capacity, requiredUnits) });
+        }
+      }
+      // Prefer vehicles stationed at warehouse, then adequate capacity, then shortest distance
+      scored.sort((a, b) => {
+        const aAtWh = a.dist === 0 ? 0 : 1;
+        const bAtWh = b.dist === 0 ? 0 : 1;
+        if (aAtWh !== bAtWh) return aAtWh - bAtWh;
+        const aFits = a.vehicle.capacity >= requiredUnits ? 0 : 1;
+        const bFits = b.vehicle.capacity >= requiredUnits ? 0 : 1;
+        if (aFits !== bFits) return aFits - bFits;
+        return a.dist - b.dist;
+      });
+      return scored.length ? scored[0].vehicle : null;
+    }
+    triggerBreakdown(vehicleId) {
+      const v = this.vehicles.find(x => x.id === vehicleId);
+      if (!v || v.status === 'stuck') return null;
+      const prevStatus = v.status;
+      v.status = 'stuck';
+      this.bus.publish({
+        from_agent: this.name, to_agent: 'Coordinator', message_type: 'vehicle_breakdown',
+        content: `${v.id} (${v.type.toUpperCase()}) reported mechanical breakdown near ${nodeMap[v.nodeId]?.name || 'route'}!`,
+        reasoning: `Telemetry fault detected (was ${prevStatus}, load ${v.currentLoad}/${v.capacity}). Requesting backup dispatch.`
+      });
+      return v;
+    }
+    stepVehicles(simMinutesPerTick, onArrived) {
+      for (const v of this.vehicles) {
+        if (v.status !== 'en_route' && v.status !== 'returning') continue;
+        if (!v.route || v.route.nodeIds.length < 2) {
+          if (v.status === 'en_route') onArrived(v);
+          else { v.status = 'idle'; v.route = null; }
+          continue;
+        }
+        const fromId = v.route.nodeIds[v.routeIdx];
+        const toId = v.route.nodeIds[v.routeIdx + 1];
+        const a = nodeMap[fromId], b = nodeMap[toId];
+        if (!a || !b) continue;
+
+        const segKm = Math.max(1, haversineKm(a.lat, a.lng, b.lat, b.lng));
+        const moveKm = (v.speed / 60) * simMinutesPerTick;
+        v.edgeProgress += moveKm / segKm;
+        v.fuel = Math.max(5, +(v.fuel - moveKm * 0.12).toFixed(1));
+
+        while (v.edgeProgress >= 1 && v.routeIdx < v.route.nodeIds.length - 1) {
+          v.edgeProgress -= 1;
+          v.routeIdx++;
+          v.nodeId = v.route.nodeIds[v.routeIdx];
+          if (v.routeIdx >= v.route.nodeIds.length - 1) {
+            v.lat = nodeMap[v.nodeId].lat;
+            v.lng = nodeMap[v.nodeId].lng;
+            v.edgeProgress = 0;
+            if (v.status === 'en_route') {
+              onArrived(v);
+            } else {
+              v.status = 'idle';
+              v.route = null;
+              v.alternateRoute = null;
+            }
+            break;
+          }
+        }
+        if ((v.status === 'en_route' || v.status === 'returning') && v.routeIdx < v.route.nodeIds.length - 1) {
+          const na = nodeMap[v.route.nodeIds[v.routeIdx]];
+          const nb = nodeMap[v.route.nodeIds[v.routeIdx + 1]];
+          v.lat = na.lat + (nb.lat - na.lat) * v.edgeProgress;
+          v.lng = na.lng + (nb.lng - na.lng) * v.edgeProgress;
+        }
+      }
+    }
+  }
+
+  // 3.5 Demand / Request Agent
+  class DemandAgent {
+    constructor(bus) {
+      this.name = 'Demand';
+      this.bus = bus;
+      this.requests = [];
+      this.seq = 0;
+    }
+    reset() { this.requests = []; this.seq = 0; }
+    createRequest({ zoneId, zoneName, zoneNodeId, items, urgency, peopleAffected }) {
+      const req = {
+        id: `REQ-${++this.seq}`,
+        zoneId, zoneName, zoneNodeId,
+        items: items.map(i => ({ ...i })),
+        remaining: Object.fromEntries(items.map(i => [i.supplyType, i.quantity])),
+        urgency: Number(urgency),
+        peopleAffected: Number(peopleAffected),
+        createdAt: Date.now(),
+        status: 'pending'
+      };
+      this.requests.push(req);
+      const summary = items.map(i => `${i.quantity} ${i.supplyType}`).join(' + ');
+      this.bus.publish({
+        from_agent: this.name, to_agent: 'Coordinator', message_type: 'relief_request',
+        content: `New ${req.id} for ${zoneName}: ${summary} (Urgency ${urgency}/5, ${peopleAffected.toLocaleString()} affected).`,
+        reasoning: `Prioritized with score ${this.score(req).toFixed(0)} based on urgency (${urgency}/5) and affected population.`
+      });
+      return req;
+    }
+    score(req) {
+      const waitSec = (Date.now() - req.createdAt) / 1000;
+      return req.urgency * 35 + Math.min(50, req.peopleAffected / 150) + waitSec * 0.4;
+    }
+    getPendingSorted() {
+      return this.requests
+        .filter(r => r.status === 'pending')
+        .sort((a, b) => this.score(b) - this.score(a));
+    }
+  }
+
+  // 3.6 Coordinator (Orchestrator) Agent
+  class CoordinatorAgent {
+    constructor({ bus, weather, inventory, fleet, route, demand, onToast }) {
+      this.name = 'Coordinator';
+      this.bus = bus;
+      this.weather = weather;
+      this.inventory = inventory;
+      this.fleet = fleet;
+      this.route = route;
+      this.demand = demand;
+      this.onToast = onToast;
+      this.orders = [];
+      this.orderSeq = 0;
+      this.manualOverride = false;
+      this.stats = { peopleHelped: 0, suppliesDelivered: 0, totalResponseSec: 0, deliveredCount: 0 };
+    }
+    reset() {
+      this.orders = [];
+      this.orderSeq = 0;
+      this.stats = { peopleHelped: 0, suppliesDelivered: 0, totalResponseSec: 0, deliveredCount: 0 };
+    }
+    processPending() {
+      const pending = this.demand.getPendingSorted();
+      for (const req of pending) {
+        const remainingList = Object.entries(req.remaining)
+          .filter(([, q]) => q > 0)
+          .map(([supplyType, quantity]) => ({ supplyType, quantity }));
+        if (remainingList.length === 0) {
+          req.status = 'assigned';
+          continue;
+        }
+
+        const zone = this.weather.getZone(req.zoneId);
+        this.bus.publish({
+          from_agent: this.name, to_agent: 'Weather', message_type: 'hazard_check',
+          content: `Evaluating ${req.id} for ${req.zoneName}. Current zone hazard: ${zone.hazard}.`,
+          reasoning: 'Checking active weather hazards before selecting warehouse sources and vehicle types.'
+        });
+
+        const sources = this.inventory.querySources(remainingList, req.zoneNodeId, this.route);
+        if (!sources.length) {
+          this.bus.publish({
+            from_agent: this.name, to_agent: 'All', message_type: 'allocation_wait',
+            content: `${req.id} waiting: no reachable warehouse with required supplies.`,
+            reasoning: 'All candidate paths blocked or inventory exhausted.'
+          });
+          continue;
+        }
+
+        const createdOrders = [];
+        for (const src of sources) {
+          const neededNow = Object.entries(req.remaining).filter(([, q]) => q > 0);
+          if (!neededNow.length) break;
+
+          const vehicle = this.fleet.findBestVehicle(src.warehouse.nodeId, neededNow.reduce((s, [, q]) => s + q, 0), this.route);
+          if (!vehicle) continue;
+
+          // Pack cargo up to vehicle capacity
+          let capLeft = vehicle.capacity;
+          const cargo = {};
+          let cargoUnits = 0;
+          for (const [k, need] of neededNow) {
+            const avail = this.inventory.available(src.warehouse, k);
+            const take = Math.min(need, avail, capLeft);
+            if (take > 0) {
+              cargo[k] = take;
+              capLeft -= take;
+              cargoUnits += take;
+            }
+          }
+          if (cargoUnits === 0) continue;
+
+          const plan = this.route.planRoutes(src.warehouse.nodeId, req.zoneNodeId, vehicle.type);
+          if (!plan) continue;
+
+          if (!this.inventory.reserve(src.warehouse.id, cargo)) continue;
+
+          // Deduct from request remaining
+          for (const [k, qty] of Object.entries(cargo)) {
+            req.remaining[k] -= qty;
+          }
+
+          const cargoText = Object.entries(cargo).map(([k, q]) => `${q} ${k}`).join(', ');
+          const splitNote = sources.length > 1 ? ' (split across multiple warehouses to meet full demand)' : '';
+          const reasoning = `Selected ${src.warehouse.name} (${plan.primary.distanceKm} km away) with ${vehicle.id} (cap ${vehicle.capacity}) carrying ${cargoText}${splitNote}. Route via ${plan.primary.nodeIds.map(id => nodeMap[id].name).join(' → ')} avoids blocked segments (risk ${plan.primary.riskScore}).`;
+
+          const order = {
+            id: `ORD-${++this.orderSeq}`,
+            requestId: req.id,
+            zoneId: req.zoneId,
+            zoneName: req.zoneName,
+            zoneNodeId: req.zoneNodeId,
+            warehouseId: src.warehouse.id,
+            warehouseName: src.warehouse.name,
+            vehicleId: vehicle.id,
+            cargo,
+            cargoUnits,
+            peopleShare: Math.round(req.peopleAffected * (cargoUnits / req.items.reduce((s, i) => s + i.quantity, 0))),
+            route: plan.primary,
+            alternateRoute: plan.alternate,
+            status: this.manualOverride ? 'awaiting_approval' : 'in_transit',
+            createdAt: Date.now(),
+            reasoning
+          };
+
+          if (this.manualOverride) {
+            vehicle.status = 'assigned';
+            vehicle.assignedOrderId = order.id;
+          } else {
+            this._dispatchVehicle(vehicle, order, src.warehouse);
+          }
+
+          this.orders.unshift(order);
+          createdOrders.push(order);
+
+          this.bus.publish({
+            from_agent: this.name, to_agent: 'All',
+            message_type: this.manualOverride ? 'approval_needed' : 'order_dispatched',
+            content: `${order.id}: ${this.manualOverride ? 'Proposed' : 'Dispatched'} ${vehicle.id} from ${src.warehouse.name} → ${req.zoneName} [${cargoText}], ETA ${plan.primary.etaMin}m.`,
+            reasoning
+          });
+        }
+
+        const allDone = Object.values(req.remaining).every(q => q <= 0);
+        if (allDone) req.status = 'assigned';
+      }
+    }
+
+    _dispatchVehicle(vehicle, order, wh) {
+      const startNode = nodeMap[wh.nodeId];
+      vehicle.nodeId = wh.nodeId;
+      vehicle.lat = startNode.lat;
+      vehicle.lng = startNode.lng;
+      vehicle.status = 'en_route';
+      vehicle.currentLoad = order.cargoUnits;
+      vehicle.assignedOrderId = order.id;
+      vehicle.route = order.route;
+      vehicle.alternateRoute = order.alternateRoute;
+      vehicle.routeIdx = 0;
+      vehicle.edgeProgress = 0;
+    }
+
+    approveOrder(orderId) {
+      const order = this.orders.find(o => o.id === orderId && o.status === 'awaiting_approval');
+      if (!order) return;
+      const v = this.fleet.vehicles.find(x => x.id === order.vehicleId);
+      const wh = this.inventory.warehouses.find(w => w.id === order.warehouseId);
+      if (!v || !wh) return;
+      order.status = 'in_transit';
+      this._dispatchVehicle(v, order, wh);
+      this.bus.publish({
+        from_agent: this.name, to_agent: 'Fleet', message_type: 'manual_approved',
+        content: `Human operator approved ${order.id}. ${v.id} departing ${wh.name}.`,
+        reasoning: 'Manual Override approval received; releasing vehicle onto planned route.'
+      });
+      this.onToast(`${order.id} approved and dispatched`, 'info');
+    }
+
+    rejectOrder(orderId) {
+      const order = this.orders.find(o => o.id === orderId && o.status === 'awaiting_approval');
+      if (!order) return;
+      order.status = 'failed';
+      this.inventory.release(order.warehouseId, order.cargo);
+      const v = this.fleet.vehicles.find(x => x.id === order.vehicleId);
+      if (v) { v.status = 'idle'; v.assignedOrderId = null; }
+      this.bus.publish({
+        from_agent: this.name, to_agent: 'All', message_type: 'manual_rejected',
+        content: `Human operator cancelled ${order.id}; stock reservation released.`,
+        reasoning: 'Manual Override rejected proposed dispatch.'
+      });
+    }
+
+    checkActiveRoutesForBlocks() {
+      for (const order of this.orders) {
+        if (order.status !== 'in_transit' && order.status !== 'rerouted') continue;
+        const v = this.fleet.vehicles.find(x => x.id === order.vehicleId);
+        if (!v || v.type === 'drone' || !v.route) continue;
+
+        const remainingEdgeIds = v.route.edgeIds.slice(v.routeIdx);
+        const blockedEdge = remainingEdgeIds
+          .map(eid => this.route.edges.find(e => e.id === eid))
+          .find(e => e && e.blocked);
+
+        if (!blockedEdge) continue;
+
+        // Determine safe node to reroute from
+        const currentEdgeId = v.route.edgeIds[v.routeIdx];
+        const onBlockedSeg = currentEdgeId === blockedEdge.id;
+        const rerouteFromNode = onBlockedSeg
+          ? v.route.nodeIds[v.routeIdx]
+          : v.route.nodeIds[Math.min(v.routeIdx + 1, v.route.nodeIds.length - 1)];
+
+        this.bus.publish({
+          from_agent: this.name, to_agent: 'Route', message_type: 'reroute_request',
+          content: `${v.id} (${order.id}) blocked at ${blockedEdge.name}! Requesting dynamic bypass from ${nodeMap[rerouteFromNode].name}.`,
+          reasoning: `Active segment ${blockedEdge.name} became impassable mid-delivery.`
+        });
+
+        const newPlan = this.route.planRoutes(rerouteFromNode, order.zoneNodeId, v.type);
+        if (!newPlan) {
+          order.status = 'failed';
+          v.status = 'stuck';
+          this.onToast(`No safe route left for ${order.id}!`, 'error');
+          continue;
+        }
+
+        if (onBlockedSeg) {
+          v.route = newPlan.primary;
+          v.routeIdx = 0;
+          v.edgeProgress = 0;
+          v.nodeId = rerouteFromNode;
+          v.lat = nodeMap[rerouteFromNode].lat;
+          v.lng = nodeMap[rerouteFromNode].lng;
+        } else {
+          // Keep current segment head, splice new route from next node
+          const headNode = v.route.nodeIds[v.routeIdx];
+          const headEdge = v.route.edgeIds[v.routeIdx];
+          v.route = {
+            ...newPlan.primary,
+            nodeIds: [headNode, ...newPlan.primary.nodeIds],
+            edgeIds: [headEdge, ...newPlan.primary.edgeIds]
+          };
+          v.routeIdx = 0;
+        }
+        v.alternateRoute = newPlan.alternate;
+        order.route = v.route;
+        order.alternateRoute = newPlan.alternate;
+        order.status = 'rerouted';
+        order.reasoning += ` | Re-routed around ${blockedEdge.name} via ${newPlan.primary.nodeIds.map(id => nodeMap[id].name).join(' → ')}.`;
+
+        this.bus.publish({
+          from_agent: 'Route', to_agent: this.name, message_type: 'route_replanned',
+          content: `Re-routed ${v.id} (${order.id}) via ${newPlan.primary.nodeIds.map(id => nodeMap[id].name).join(' → ')} (+${newPlan.primary.etaMin}m ETA).`,
+          reasoning: `Avoided blocked ${blockedEdge.name} using risk-weighted Dijkstra.`
+        });
+        this.onToast(`Route re-planned: ${blockedEdge.name} blocked, ${v.id} switched to alternate`, 'warn');
+      }
+    }
+
+    handleVehicleBreakdown(vehicleId) {
+      const v = this.fleet.vehicles.find(x => x.id === vehicleId);
+      if (!v || !v.assignedOrderId) return;
+      const order = this.orders.find(o => o.id === v.assignedOrderId);
+      if (!order || order.status === 'delivered') return;
+
+      // Find backup vehicle
+      const needed = order.cargoUnits;
+      const candidates = this.fleet.vehicles.filter(b => b.id !== v.id && b.status === 'idle' && b.capacity >= needed);
+      if (!candidates.length) {
+        order.status = 'failed';
+        this.inventory.release(order.warehouseId, order.cargo);
+        this.bus.publish({
+          from_agent: this.name, to_agent: 'All', message_type: 'dispatch_failed',
+          content: `${order.id} stalled: ${v.id} broke down and no idle backup vehicle has capacity ${needed}.`,
+          reasoning: 'Fleet capacity exhausted.'
+        });
+        this.onToast(`${v.id} broke down — no backup available!`, 'error');
+        return;
+      }
+
+      // Pick closest warehouse that has the stock + route to zone
+      const itemsArr = Object.entries(order.cargo).map(([supplyType, quantity]) => ({ supplyType, quantity }));
+      const backup = candidates[0];
+      // Prefer warehouse where backup sits if it has stock; else backup drives or uses home warehouse
+      let backupWh = this.inventory.warehouses.find(w => w.id === backup.homeWh);
+      const hasStockAtHome = backupWh && Object.entries(order.cargo).every(([k, q]) => this.inventory.available(backupWh, k) >= q);
+      if (!hasStockAtHome) {
+        const srcs = this.inventory.querySources(itemsArr, order.zoneNodeId, this.route);
+        if (srcs.length) backupWh = srcs[0].warehouse;
+      }
+
+      const plan = this.route.planRoutes(backupWh.nodeId, order.zoneNodeId, backup.type);
+      if (!plan) return;
+
+      // Release old reservation and reserve at backup warehouse
+      this.inventory.release(order.warehouseId, order.cargo);
+      this.inventory.reserve(backupWh.id, order.cargo);
+
+      order.warehouseId = backupWh.id;
+      order.warehouseName = backupWh.name;
+      order.vehicleId = backup.id;
+      order.route = plan.primary;
+      order.alternateRoute = plan.alternate;
+      order.status = 'in_transit';
+      order.reasoning += ` | Reassigned from broken-down ${v.id} to backup ${backup.id} at ${backupWh.name}.`;
+      v.assignedOrderId = null;
+
+      this._dispatchVehicle(backup, order, backupWh);
+
+      this.bus.publish({
+        from_agent: this.name, to_agent: 'Fleet', message_type: 'backup_dispatched',
+        content: `Backup ${backup.id} dispatched from ${backupWh.name} to take over ${order.id} after ${v.id} breakdown!`,
+        reasoning: `Selected idle ${backup.id} (cap ${backup.capacity} >= ${needed}) with verified safe route (${plan.primary.distanceKm} km).`
+      });
+      this.onToast(`${v.id} broke down → Backup ${backup.id} dispatched!`, 'warn');
+    }
+
+    completeDelivery(vehicle) {
+      const order = this.orders.find(o => o.id === vehicle.assignedOrderId);
+      if (!order) {
+        vehicle.status = 'idle';
+        vehicle.currentLoad = 0;
+        vehicle.assignedOrderId = null;
+        return;
+      }
+      order.status = 'delivered';
+      this.inventory.commitDelivery(order.warehouseId, order.cargo);
+      this.stats.deliveredCount++;
+      this.stats.suppliesDelivered += order.cargoUnits;
+      this.stats.peopleHelped += order.peopleShare;
+      this.stats.totalResponseSec += Math.round((Date.now() - order.createdAt) / 1000);
+
+      vehicle.status = 'idle';
+      vehicle.currentLoad = 0;
+      vehicle.assignedOrderId = null;
+      vehicle.route = null;
+      vehicle.alternateRoute = null;
+
+      this.bus.publish({
+        from_agent: 'Fleet', to_agent: this.name, message_type: 'delivery_completed',
+        content: `${vehicle.id} completed ${order.id} at ${order.zoneName}! Delivered ${order.cargoUnits} units.`,
+        reasoning: 'Cargo handed over to local relief camp; warehouse stock committed and vehicle freed.'
+      });
+      this.onToast(`Delivered ${order.id} to ${order.zoneName}!`, 'success');
+    }
+  }
+
+  // =========================================================================
+  // 4. UTILITIES & SIMULATION ENGINE
+  // =========================================================================
+  function haversineKm(lat1, lng1, lat2, lng2) {
+    const R = 6371, dLat = (lat2 - lat1) * Math.PI / 180, dLng = (lng2 - lng1) * Math.PI / 180;
+    const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.sin(dLng / 2) ** 2;
+    return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  }
+
+  const bus = new MessageBus();
+  const weatherAgent = new WeatherAgent(bus);
+  const inventoryAgent = new InventoryAgent(bus);
+  const routeAgent = new RouteAgent(bus, weatherAgent);
+  const fleetAgent = new FleetAgent(bus);
+  const demandAgent = new DemandAgent(bus);
+
+  const state = {
+    running: true,
+    speed: 1,
+    tick: 0,
+    demoTimers: [],
+    activeTab: 'orders'
+  };
+
+  function showToast(msg, type = 'info') {
+    const colors = {
+      info: 'bg-slate-900 border-cyan-500/60 text-cyan-200',
+      success: 'bg-emerald-950/95 border-emerald-500/70 text-emerald-200',
+      warn: 'bg-amber-950/95 border-amber-500/70 text-amber-200',
+      error: 'bg-rose-950/95 border-rose-500/70 text-rose-200'
+    };
+    const el = document.createElement('div');
+    el.className = `toast-enter pointer-events-auto border rounded-lg px-3 py-2 text-xs shadow-xl ${colors[type] || colors.info}`;
+    el.textContent = msg;
+    const container = document.getElementById('toastContainer');
+    container.prepend(el);
+    setTimeout(() => { el.style.opacity = '0'; el.style.transition = 'opacity 0.3s'; setTimeout(() => el.remove(), 300); }, 4200);
+  }
+
+  const coordinator = new CoordinatorAgent({
+    bus, weather: weatherAgent, inventory: inventoryAgent,
+    fleet: fleetAgent, route: routeAgent, demand: demandAgent,
+    onToast: showToast
+  });
+
+  function simTick() {
+    if (!state.running) return;
+    state.tick++;
+    if (state.tick % 4 === 1) weatherAgent.pollWeather(false);
+    coordinator.processPending();
+    coordinator.checkActiveRoutesForBlocks();
+    fleetAgent.stepVehicles(2.6 * state.speed, (v) => coordinator.completeDelivery(v));
+    renderAll();
+  }
+
+  function stopDemoTimers() {
+    state.demoTimers.forEach(t => clearTimeout(t));
+    state.demoTimers = [];
+    document.getElementById('demoBanner').classList.add('hidden');
+  }
+
+  function resetAll() {
+    stopDemoTimers();
+    state.tick = 0;
+    bus.clear();
+    weatherAgent.reset();
+    inventoryAgent.reset();
+    routeAgent.reset();
+    fleetAgent.reset();
+    demandAgent.reset();
+    coordinator.reset();
+    bus.publish({
+      from_agent: 'Coordinator', to_agent: 'All', message_type: 'system_ready',
+      content: 'ResQSwarm initialized: 5 warehouses, 9 fleet units, 7 coastal zones online.',
+      reasoning: 'Baseline telemetry verified; awaiting relief requests or hazard alerts.'
+    });
+    renderAll();
+  }
+
+  function runDemo() {
+    resetAll();
+    state.running = true;
+    updateControlButtons();
+    const banner = document.getElementById('demoBanner');
+    const stepText = document.getElementById('demoStepText');
+    const stepCounter = document.getElementById('demoStepCounter');
+    banner.classList.remove('hidden');
+
+    const setStep = (n, text) => {
+      stepCounter.textContent = `Step ${n}/7`;
+      stepText.textContent = text;
+    };
+
+    setStep(1, 'System initialized with normal coastal weather and idle fleet.');
+    showToast('Demo Started: Normal baseline established', 'info');
+
+    const schedule = (ms, fn) => state.demoTimers.push(setTimeout(fn, ms));
+
+    schedule(2500, () => {
+      setStep(2, 'Severe flood hits Zone B (Machilipatnam); NH-65 Pamarru–Machilipatnam flooded & blocked.');
+      weatherAgent.triggerDisaster('Z-B', 'flood', 'SEVERE');
+      routeAgent.setEdgeBlocked('E3', true);
+      showToast('SEVERE Flood in Zone B! NH-65 Pamarru–Machilipatnam blocked', 'error');
+      renderAll();
+    });
+
+    schedule(5000, () => {
+      setStep(3, 'Urgency-5 relief request received for Zone B: 500 water kits + 200 medical kits.');
+      demandAgent.createRequest({
+        zoneId: 'Z-B', zoneName: 'Zone B: Machilipatnam', zoneNodeId: 'N14',
+        items: [{ supplyType: 'water', quantity: 500 }, { supplyType: 'medical', quantity: 200 }],
+        urgency: 5, peopleAffected: 2400
+      });
+      showToast('New Priority-5 Request: 500 Water + 200 Medical → Zone B', 'info');
+      renderAll();
+    });
+
+    schedule(6500, () => {
+      setStep(4, 'Coordinator splits sourcing across Tenali & Vijayawada, dispatching VAN-201 & TRK-101 on safe routes.');
+      coordinator.processPending();
+      renderAll();
+    });
+
+    schedule(12500, () => {
+      setStep(5, 'Mid-delivery road block on SH-50 Challapalli–Machilipatnam! Swarm autonomously re-routes vehicles.');
+      routeAgent.setEdgeBlocked('E15', true);
+      coordinator.checkActiveRoutesForBlocks();
+      renderAll();
+    });
+
+    schedule(18000, () => {
+      setStep(6, 'VAN-201 suffered a mechanical breakdown! Coordinator dispatches backup TRK-103.');
+      const v = fleetAgent.triggerBreakdown('VAN-201');
+      if (v) coordinator.handleVehicleBreakdown('VAN-201');
+      renderAll();
+    });
+
+    // Monitor completion for Step 7
+    const checkCompletion = () => {
+      const active = coordinator.orders.filter(o => o.status === 'in_transit' || o.status === 'rerouted' || o.status === 'awaiting_approval');
+      if (coordinator.orders.length > 0 && active.length === 0) {
+        setStep(7, 'All relief deliveries completed! Inventory & KPIs updated.');
+        showToast('Demo Complete: Zone B relief orders delivered!', 'success');
+      } else if (!banner.classList.contains('hidden')) {
+        schedule(1500, checkCompletion);
+      }
+    };
+    schedule(22000, checkCompletion);
+  }
+
+  // =========================================================================
+  // 5. LEAFLET LIVE MAP
+  // =========================================================================
+  let map = null;
+  let layerGroups = {};
+
+  function initMap() {
+    if (typeof L === 'undefined') {
+      document.getElementById('map').innerHTML = '<div class="p-6 text-xs text-slate-400">Map library unavailable offline. Simulation &amp; agents continue running.</div>';
+      return;
+    }
+    map = L.map('map', { zoomControl: true, attributionControl: false }).setView([16.36, 80.93], 9);
+    L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', { maxZoom: 18 }).addTo(map);
+    layerGroups = {
+      zones: L.layerGroup().addTo(map),
+      roads: L.layerGroup().addTo(map),
+      routes: L.layerGroup().addTo(map),
+      warehouses: L.layerGroup().addTo(map),
+      vehicles: L.layerGroup().addTo(map)
+    };
+  }
+
+  function renderMap() {
+    if (!map) return;
+    Object.values(layerGroups).forEach(g => g.clearLayers());
+
+    // Zones
+    const hazColor = { LOW: '#10b981', MEDIUM: '#f59e0b', HIGH: '#f97316', SEVERE: '#ef4444' };
+    for (const z of weatherAgent.zones) {
+      const col = hazColor[z.hazard] || '#10b981';
+      L.circle([z.lat, z.lng], {
+        radius: z.hazard === 'SEVERE' ? 9500 : (z.hazard === 'HIGH' ? 7500 : 5200),
+        color: col, weight: 1.5, fillColor: col, fillOpacity: z.hazard === 'LOW' ? 0.08 : 0.25
+      }).bindTooltip(`${z.name} (${z.hazard}) • Pop ${z.population.toLocaleString()}`, { sticky: true }).addTo(layerGroups.zones);
+
+      L.marker([z.lat, z.lng], {
+        icon: L.divIcon({ className: '', html: `<div class="zone-label" style="border-color:${col}">${z.id}</div>`, iconSize: [44, 18], iconAnchor: [22, -8] })
+      }).addTo(layerGroups.zones);
+    }
+
+    // Road Edges
+    for (const e of routeAgent.edges) {
+      const a = nodeMap[e.from], b = nodeMap[e.to];
+      const color = e.blocked ? '#ef4444' : (e.risk >= 0.2 ? '#64748b' : '#334155');
+      L.polyline([[a.lat, a.lng], [b.lat, b.lng]], {
+        color, weight: e.blocked ? 4 : 2, opacity: e.blocked ? 0.95 : 0.65,
+        dashArray: e.blocked ? '6, 6' : null
+      }).bindTooltip(`${e.name} (${e.distance} km) ${e.blocked ? '⛔ BLOCKED' : ''}`).addTo(layerGroups.roads);
+    }
+
+    // Active Routes (primary solid cyan, alternate dashed amber)
+    for (const v of fleetAgent.vehicles) {
+      if ((v.status === 'en_route' || v.status === 'returning') && v.route) {
+        if (v.alternateRoute && v.alternateRoute.nodeIds.length > 1) {
+          L.polyline(v.alternateRoute.nodeIds.map(id => [nodeMap[id].lat, nodeMap[id].lng]), {
+            color: '#f59e0b', weight: 2.5, opacity: 0.6, dashArray: '6, 6'
+          }).addTo(layerGroups.routes);
+        }
+        L.polyline(v.route.nodeIds.map(id => [nodeMap[id].lat, nodeMap[id].lng]), {
+          color: '#22d3ee', weight: 4, opacity: 0.9
+        }).addTo(layerGroups.routes);
+      }
+    }
+
+    // Warehouses
+    for (const wh of inventoryAgent.warehouses) {
+      const totalAvail = SUPPLY_TYPES.reduce((s, t) => s + inventoryAgent.available(wh, t.key), 0);
+      L.marker([wh.lat, wh.lng], {
+        icon: L.divIcon({ className: '', html: `<div class="wh-marker" style="width:28px;height:22px;">WH</div>`, iconSize: [28, 22], iconAnchor: [14, 11] })
+      }).bindPopup(`<b>${wh.name}</b><br/>Available Units: ${totalAvail}`).addTo(layerGroups.warehouses);
+    }
+
+    // Vehicles
+    const icons = { truck: '🚚', van: '🚐', drone: '🚁', boat: '🚤' };
+    const statusBg = { idle: '#1e293b', assigned: '#6366f1', en_route: '#0284c7', stuck: '#991b1b', returning: '#0d9488' };
+    for (const v of fleetAgent.vehicles) {
+      const cls = v.status === 'stuck' ? 'vehicle-marker vehicle-stuck' : 'vehicle-marker';
+      L.marker([v.lat, v.lng], {
+        icon: L.divIcon({
+          className: '',
+          html: `<div class="${cls}" style="width:26px;height:26px;background:${statusBg[v.status] || '#1e293b'}">${icons[v.type]}</div>`,
+          iconSize: [26, 26], iconAnchor: [13, 13]
+        }),
+        zIndexOffset: v.status === 'en_route' ? 500 : 100
+      }).bindTooltip(`${v.id} (${v.status}) • Load ${v.currentLoad}/${v.capacity} • Fuel ${v.fuel}%`).addTo(layerGroups.vehicles);
+    }
+  }
+
+  // =========================================================================
+  // 6. UI RENDERING
+  // =========================================================================
+  function renderKPIs() {
+    const active = coordinator.orders.filter(o => o.status === 'in_transit' || o.status === 'rerouted' || o.status === 'awaiting_approval').length;
+    document.getElementById('tickCount').textContent = state.tick;
+    document.getElementById('kpiActive').textContent = active;
+    document.getElementById('kpiDelivered').textContent = coordinator.stats.deliveredCount;
+    document.getElementById('kpiAvgTime').textContent = coordinator.stats.deliveredCount
+      ? `${Math.round(coordinator.stats.totalResponseSec / coordinator.stats.deliveredCount)}s` : '—';
+    document.getElementById('kpiPeople').textContent = coordinator.stats.peopleHelped.toLocaleString();
+    document.getElementById('kpiSupplies').textContent = coordinator.stats.suppliesDelivered.toLocaleString();
+  }
+
+  function renderWeatherPanel() {
+    const badgeCls = {
+      LOW: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30',
+      MEDIUM: 'bg-amber-500/20 text-amber-300 border-amber-500/30',
+      HIGH: 'bg-orange-500/20 text-orange-300 border-orange-500/30',
+      SEVERE: 'bg-rose-500/25 text-rose-300 border-rose-500/50 animate-pulse'
+    };
+    document.getElementById('weatherList').innerHTML = weatherAgent.zones.map(z => `
+      <div class="bg-slate-950/70 border border-slate-800/80 rounded-md p-2 flex items-center justify-between gap-2">
+        <div>
+          <div class="text-xs font-semibold text-slate-200">${z.name}</div>
+          <div class="text-[10px] text-slate-400">🌧 ${z.rain}mm/h · 💨 ${z.wind}km/h · 🌡 ${z.temp}°C</div>
+        </div>
+        <span class="text-[10px] font-bold px-2 py-0.5 rounded border ${badgeCls[z.hazard]}">${z.hazard}</span>
+      </div>
+    `).join('');
+  }
+
+  function renderInventoryPanel() {
+    const lowCount = inventoryAgent.getLowAlertsCount();
+    const badge = document.getElementById('lowStockBadge');
+    badge.textContent = `${lowCount} low`;
+    badge.className = lowCount > 0
+      ? 'text-[10px] px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/30'
+      : 'text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400';
+
+    document.getElementById('inventoryList').innerHTML = inventoryAgent.warehouses.map(wh => {
+      const bars = SUPPLY_TYPES.map(s => {
+        const av = inventoryAgent.available(wh, s.key);
+        const pct = Math.min(100, Math.round((av / wh.cap) * 100));
+        const warn = av < 60 ? 'text-rose-400 font-bold' : 'text-slate-300';
+        return `
+          <div class="space-y-0.5">
+            <div class="flex justify-between text-[10px]">
+              <span class="text-slate-400">${s.label}</span>
+              <span class="${warn}">${av}${av < 60 ? ' ⚠' : ''}</span>
+            </div>
+            <div class="h-1 bg-slate-800 rounded-full overflow-hidden">
+              <div class="h-full ${av < 60 ? 'bg-rose-500' : s.color}" style="width:${pct}%"></div>
+            </div>
+          </div>`;
+      }).join('');
+      return `
+        <div class="bg-slate-950/70 border border-slate-800/80 rounded-md p-2">
+          <div class="text-xs font-semibold text-indigo-300 mb-1.5">${wh.name}</div>
+          <div class="grid grid-cols-2 gap-x-3 gap-y-1">${bars}</div>
+        </div>`;
+    }).join('');
+  }
+
+  function renderAgentFeed() {
+    const filter = document.getElementById('agentFilter').value;
+    const agentStyle = {
+      Coordinator: { icon: '🧠', border: 'border-cyan-500/40', tag: 'text-cyan-300' },
+      Weather:     { icon: '🌦', border: 'border-amber-500/40', tag: 'text-amber-300' },
+      Inventory:   { icon: '📦', border: 'border-indigo-500/40', tag: 'text-indigo-300' },
+      Fleet:       { icon: '🚚', border: 'border-emerald-500/40', tag: 'text-emerald-300' },
+      Route:       { icon: '🗺', border: 'border-sky-500/40', tag: 'text-sky-300' },
+      Demand:      { icon: '🆘', border: 'border-rose-500/40', tag: 'text-rose-300' }
+    };
+    const msgs = bus.messages.filter(m => filter === 'ALL' || m.from_agent === filter || m.to_agent === filter);
+    document.getElementById('agentFeed').innerHTML = msgs.slice(0, 50).map(m => {
+      const st = agentStyle[m.from_agent] || { icon: '🤖', border: 'border-slate-700', tag: 'text-slate-300' };
+      return `
+        <div class="bg-slate-950/80 border-l-2 ${st.border} rounded-r-md p-2 text-xs">
+          <div class="flex items-center justify-between text-[10px] mb-0.5">
+            <span class="font-bold ${st.tag}">${st.icon} ${m.from_agent} → ${m.to_agent}</span>
+            <span class="text-slate-500 font-mono">${m.timestamp}</span>
+          </div>
+          <div class="text-slate-200 leading-snug">${m.content}</div>
+          ${m.reasoning ? `<div class="mt-1 text-[10px] text-slate-400 bg-slate-900/90 rounded px-2 py-1 border border-slate-800"><span class="text-cyan-400 font-semibold">Reasoning:</span> ${m.reasoning}</div>` : ''}
+        </div>`;
+    }).join('') || '<div class="text-xs text-slate-500 text-center py-8">No agent messages yet.</div>';
+  }
+
+  function renderOrdersTable() {
+    document.getElementById('ordersCount').textContent = coordinator.orders.length;
+    const statusBadge = {
+      pending: 'bg-slate-700 text-slate-200',
+      awaiting_approval: 'bg-amber-500/20 text-amber-300 border border-amber-500/40',
+      in_transit: 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40',
+      rerouted: 'bg-orange-500/20 text-orange-300 border border-orange-500/40',
+      delivered: 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40',
+      failed: 'bg-rose-500/20 text-rose-300 border border-rose-500/40'
+    };
+    document.getElementById('ordersBody').innerHTML = coordinator.orders.map(o => {
+      const cargo = Object.entries(o.cargo).map(([k, q]) => `${q} ${k}`).join(', ');
+      const v = fleetAgent.vehicles.find(x => x.id === o.vehicleId);
+      const pctLeft = (v && v.route && v.route.nodeIds.length > 1 && (o.status === 'in_transit' || o.status === 'rerouted'))
+        ? Math.max(1, Math.round(o.route.etaMin * (1 - v.routeIdx / (v.route.nodeIds.length - 1)))) : 0;
+      return `
+        <tr class="hover:bg-slate-800/40">
+          <td class="px-3 py-2 font-mono font-semibold text-white">${o.id}</td>
+          <td class="px-3 py-2 text-slate-200">${o.zoneName}</td>
+          <td class="px-3 py-2 text-slate-300">${cargo}</td>
+          <td class="px-3 py-2 text-slate-400">${o.warehouseName}</td>
+          <td class="px-3 py-2 font-mono text-cyan-300">${o.vehicleId}</td>
+          <td class="px-3 py-2 text-slate-300">${o.status === 'delivered' ? 'Arrived' : `${pctLeft || o.route.etaMin}m / ${o.route.distanceKm}km`}</td>
+          <td class="px-3 py-2"><span class="px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase ${statusBadge[o.status] || ''}">${o.status.replace('_', ' ')}</span></td>
+          <td class="px-3 py-2 text-right space-x-1">
+            ${o.status === 'awaiting_approval' ? `<button data-approve="${o.id}" class="px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-[10px]">Approve</button><button data-reject="${o.id}" class="px-2 py-0.5 rounded bg-rose-600 hover:bg-rose-500 text-white text-[10px]">Reject</button>` : ''}
+            <button data-why="${o.id}" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-cyan-300 text-[10px]">Why?</button>
+          </td>
+        </tr>`;
+    }).join('') || '<tr><td colspan="8" class="px-3 py-6 text-center text-slate-500">No orders dispatched yet. Click "Run Demo" or "+ New Relief Request".</td></tr>';
+  }
+
+  function renderFleetTable() {
+    document.getElementById('fleetCount').textContent = fleetAgent.vehicles.length;
+    const icons = { truck: '🚚', van: '🚐', drone: '🚁', boat: '🚤' };
+    const stCol = { idle: 'text-slate-400', assigned: 'text-indigo-300', en_route: 'text-cyan-300', stuck: 'text-rose-400 font-bold' };
+    document.getElementById('fleetBody').innerHTML = fleetAgent.vehicles.map(v => `
+      <tr class="hover:bg-slate-800/40">
+        <td class="px-3 py-2 font-mono font-semibold text-white">${icons[v.type]} ${v.id}</td>
+        <td class="px-3 py-2 uppercase text-slate-400">${v.type}</td>
+        <td class="px-3 py-2 uppercase text-[11px] ${stCol[v.status] || 'text-slate-300'}">${v.status}</td>
+        <td class="px-3 py-2 text-slate-300">${v.currentLoad} / ${v.capacity}</td>
+        <td class="px-3 py-2 text-slate-300">${v.fuel}%</td>
+        <td class="px-3 py-2 text-slate-400">${v.status === 'en_route' ? `${v.speed} km/h` : '0 km/h'}</td>
+        <td class="px-3 py-2 text-slate-300">${nodeMap[v.nodeId]?.name || 'En route'} ${v.assignedOrderId ? `(${v.assignedOrderId})` : ''}</td>
+      </tr>`).join('');
+  }
+
+  function renderAll() {
+    renderKPIs();
+    renderWeatherPanel();
+    renderInventoryPanel();
+    renderAgentFeed();
+    renderOrdersTable();
+    renderFleetTable();
+    renderMap();
+  }
+
+  // =========================================================================
+  // 7. MODALS & INTERACTION HANDLERS
+  // =========================================================================
+  function openModal(title, html) {
+    document.getElementById('modalTitle').textContent = title;
+    document.getElementById('modalContent').innerHTML = html;
+    document.getElementById('modalBackdrop').classList.remove('hidden');
+  }
+  function closeModal() { document.getElementById('modalBackdrop').classList.add('hidden'); }
+
+  function updateControlButtons() {
+    const btnSP = document.getElementById('btnStartPause');
+    const badge = document.getElementById('simStatusBadge');
+    btnSP.textContent = state.running ? '⏸ Pause' : '▶ Resume';
+    if (coordinator.manualOverride) {
+      badge.textContent = 'MANUAL OVERRIDE';
+      badge.className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30';
+    } else if (state.running) {
+      badge.textContent = 'AUTONOMOUS LIVE';
+      badge.className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30';
+    } else {
+      badge.textContent = 'PAUSED';
+      badge.className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-700 text-slate-300 border border-slate-600';
+    }
+  }
+
+  document.getElementById('modalClose').addEventListener('click', closeModal);
+  document.getElementById('modalBackdrop').addEventListener('click', e => { if (e.target.id === 'modalBackdrop') closeModal(); });
+
+  document.getElementById('btnRunDemo').addEventListener('click', runDemo);
+  document.getElementById('btnReset').addEventListener('click', () => { resetAll(); showToast('Simulation reset to baseline', 'info'); });
+  document.getElementById('btnStartPause').addEventListener('click', () => {
+    state.running = !state.running;
+    updateControlButtons();
+  });
+  document.getElementById('btnSpeed').addEventListener('click', () => {
+    state.speed = state.speed === 1 ? 2 : (state.speed === 2 ? 4 : 1);
+    document.getElementById('btnSpeed').textContent = `${state.speed}x`;
+  });
+  document.getElementById('btnOverride').addEventListener('click', () => {
+    coordinator.manualOverride = !coordinator.manualOverride;
+    const btn = document.getElementById('btnOverride');
+    btn.textContent = `Manual Override: ${coordinator.manualOverride ? 'ON' : 'OFF'}`;
+    btn.className = coordinator.manualOverride
+      ? 'px-2.5 py-1.5 rounded-md text-xs font-semibold bg-amber-500/25 border border-amber-500/50 text-amber-200'
+      : 'px-2.5 py-1.5 rounded-md text-xs font-medium bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300';
+    updateControlButtons();
+  });
+
+  document.getElementById('btnRefreshWeather').addEventListener('click', async () => {
+    await weatherAgent.pollWeather(true);
+    renderAll();
+    showToast('Weather telemetry refreshed', 'info');
+  });
+
+  document.getElementById('agentFilter').addEventListener('change', renderAgentFeed);
+
+  document.getElementById('tabOrders').addEventListener('click', () => {
+    document.getElementById('ordersPane').classList.remove('hidden');
+    document.getElementById('fleetPane').classList.add('hidden');
+    document.getElementById('tabOrders').className = 'px-3 py-1 rounded text-xs font-semibold bg-cyan-500/20 text-cyan-300 border border-cyan-500/30';
+    document.getElementById('tabFleet').className = 'px-3 py-1 rounded text-xs font-medium text-slate-400 hover:text-slate-200';
+  });
+  document.getElementById('tabFleet').addEventListener('click', () => {
+    document.getElementById('fleetPane').classList.remove('hidden');
+    document.getElementById('ordersPane').classList.add('hidden');
+    document.getElementById('tabFleet').className = 'px-3 py-1 rounded text-xs font-semibold bg-cyan-500/20 text-cyan-300 border border-cyan-500/30';
+    document.getElementById('tabOrders').className = 'px-3 py-1 rounded text-xs font-medium text-slate-400 hover:text-slate-200';
+  });
+
+  document.getElementById('ordersBody').addEventListener('click', e => {
+    const whyId = e.target.getAttribute('data-why');
+    const appId = e.target.getAttribute('data-approve');
+    const rejId = e.target.getAttribute('data-reject');
+    if (whyId) {
+      const o = coordinator.orders.find(x => x.id === whyId);
+      if (o) openModal(`Why this decision? — ${o.id}`, `<p class="text-xs text-slate-200 leading-relaxed bg-slate-950 p-3 rounded border border-slate-800">${o.reasoning}</p>`);
+    } else if (appId) { coordinator.approveOrder(appId); renderAll(); }
+    else if (rejId) { coordinator.rejectOrder(rejId); renderAll(); }
+  });
+
+  document.getElementById('btnNewRequest').addEventListener('click', () => {
+    openModal('New Disaster Relief Request', `
+      <form id="reqForm" class="space-y-3 text-xs">
+        <div>
+          <label class="block text-slate-400 mb-1">Target Zone</label>
+          <select id="reqZone" class="w-full bg-slate-950 border border-slate-700 rounded px-2.5 py-1.5 text-white">
+            ${weatherAgent.zones.map(z => `<option value="${z.id}">${z.name} (${z.hazard})</option>`).join('')}
+          </select>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block text-slate-400 mb-1">Supply Type</label>
+            <select id="reqSupply" class="w-full bg-slate-950 border border-slate-700 rounded px-2.5 py-1.5 text-white">
+              ${SUPPLY_TYPES.map(s => `<option value="${s.key}">${s.label}</option>`).join('')}
+            </select>
+          </div>
+          <div>
+            <label class="block text-slate-400 mb-1">Quantity</label>
+            <input id="reqQty" type="number" min="10" max="1000" value="250" class="w-full bg-slate-950 border border-slate-700 rounded px-2.5 py-1.5 text-white" />
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block text-slate-400 mb-1">Urgency (1–5)</label>
+            <input id="reqUrgency" type="number" min="1" max="5" value="4" class="w-full bg-slate-950 border border-slate-700 rounded px-2.5 py-1.5 text-white" />
+          </div>
+          <div>
+            <label class="block text-slate-400 mb-1">People Affected</label>
+            <input id="reqPeople" type="number" min="50" max="50000" value="1200" class="w-full bg-slate-950 border border-slate-700 rounded px-2.5 py-1.5 text-white" />
+          </div>
+        </div>
+        <button type="submit" class="w-full py-2 rounded-md bg-emerald-600 hover:bg-emerald-500 font-semibold text-white">Dispatch Swarm Request</button>
+      </form>
+    `);
+    document.getElementById('reqForm').addEventListener('submit', ev => {
+      ev.preventDefault();
+      const z = weatherAgent.getZone(document.getElementById('reqZone').value);
+      demandAgent.createRequest({
+        zoneId: z.id, zoneName: z.name, zoneNodeId: z.nodeId,
+        items: [{ supplyType: document.getElementById('reqSupply').value, quantity: Number(document.getElementById('reqQty').value) }],
+        urgency: Number(document.getElementById('reqUrgency').value),
+        peopleAffected: Number(document.getElementById('reqPeople').value)
+      });
+      closeModal();
+      coordinator.processPending();
+      renderAll();
+    });
+  });
+
+  document.getElementById('btnTriggerFlood').addEventListener('click', () => {
+    openModal('Trigger Disaster Scenario', `
+      <form id="disForm" class="space-y-3 text-xs">
+        <div>
+          <label class="block text-slate-400 mb-1">Zone</label>
+          <select id="disZone" class="w-full bg-slate-950 border border-slate-700 rounded px-2.5 py-1.5 text-white">
+            ${weatherAgent.zones.map(z => `<option value="${z.id}">${z.name}</option>`).join('')}
+          </select>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block text-slate-400 mb-1">Disaster Type</label>
+            <select id="disType" class="w-full bg-slate-950 border border-slate-700 rounded px-2.5 py-1.5 text-white">
+              <option value="flood">Flood</option>
+              <option value="cyclone">Cyclone</option>
+              <option value="heatwave">Heatwave</option>
+              <option value="landslide">Landslide</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-slate-400 mb-1">Severity</label>
+            <select id="disSev" class="w-full bg-slate-950 border border-slate-700 rounded px-2.5 py-1.5 text-white">
+              <option value="SEVERE">SEVERE</option>
+              <option value="HIGH">HIGH</option>
+              <option value="MEDIUM">MEDIUM</option>
+            </select>
+          </div>
+        </div>
+        <button type="submit" class="w-full py-2 rounded-md bg-amber-600 hover:bg-amber-500 font-semibold text-white">Trigger Disaster</button>
+      </form>
+    `);
+    document.getElementById('disForm').addEventListener('submit', ev => {
+      ev.preventDefault();
+      const z = weatherAgent.triggerDisaster(
+        document.getElementById('disZone').value,
+        document.getElementById('disType').value,
+        document.getElementById('disSev').value
+      );
+      closeModal();
+      showToast(`${z.name} escalated to ${z.hazard}!`, 'warn');
+      renderAll();
+    });
+  });
+
+  document.getElementById('btnBlockRoad').addEventListener('click', () => {
+    openModal('Toggle Road Blockage', `
+      <form id="roadForm" class="space-y-3 text-xs">
+        <div>
+          <label class="block text-slate-400 mb-1">Select Highway / Road Segment</label>
+          <select id="roadSelect" class="w-full bg-slate-950 border border-slate-700 rounded px-2.5 py-1.5 text-white">
+            ${routeAgent.edges.map(e => `<option value="${e.id}">${e.name} ${e.blocked ? '(BLOCKED)' : '(OPEN)'}</option>`).join('')}
+          </select>
+        </div>
+        <button type="submit" class="w-full py-2 rounded-md bg-rose-600 hover:bg-rose-500 font-semibold text-white">Toggle Block / Unblock</button>
+      </form>
+    `);
+    document.getElementById('roadForm').addEventListener('submit', ev => {
+      ev.preventDefault();
+      const id = document.getElementById('roadSelect').value;
+      const edge = routeAgent.edges.find(e => e.id === id);
+      routeAgent.setEdgeBlocked(id, !edge.blocked);
+      closeModal();
+      coordinator.checkActiveRoutesForBlocks();
+      renderAll();
+    });
+  });
+
+  document.getElementById('btnBreakdown').addEventListener('click', () => {
+    openModal('Simulate Vehicle Breakdown', `
+      <form id="brkForm" class="space-y-3 text-xs">
+        <div>
+          <label class="block text-slate-400 mb-1">Select Vehicle</label>
+          <select id="brkVehicle" class="w-full bg-slate-950 border border-slate-700 rounded px-2.5 py-1.5 text-white">
+            ${fleetAgent.vehicles.map(v => `<option value="${v.id}">${v.id} (${v.type} - ${v.status})</option>`).join('')}
+          </select>
+        </div>
+        <button type="submit" class="w-full py-2 rounded-md bg-orange-600 hover:bg-orange-500 font-semibold text-white">Trigger Breakdown</button>
+      </form>
+    `);
+    document.getElementById('brkForm').addEventListener('submit', ev => {
+      ev.preventDefault();
+      const vid = document.getElementById('brkVehicle').value;
+      fleetAgent.triggerBreakdown(vid);
+      coordinator.handleVehicleBreakdown(vid);
+      closeModal();
+      renderAll();
+    });
+  });
+
+  // Boot
+  initMap();
+  resetAll();
+  weatherAgent.pollWeather(true);
+  setInterval(simTick, 550);
+})();
+</script>
+</body>
+</html>
