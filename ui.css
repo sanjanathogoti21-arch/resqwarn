@@ -141,12 +141,12 @@ header button:active { transform: translateY(0) scale(.98); }
   transition: color .18s ease,background .18s ease,border-color .18s ease;
 }
 .command-nav a:hover,.command-nav a:focus-visible { color: #e8f5fb; background: rgba(72,213,232,.07); border-color: rgba(72,213,232,.18); outline: none; }
-body:has(#overviewMetrics:target) .command-nav a[href="#overviewMetrics"],
+body:has(#appHeader:target) .command-nav a[href="#appHeader"],
 body:has(#map:target) .command-nav a[href="#map"],
 body:has(#reliefOperations:target) .command-nav a[href="#reliefOperations"],
 body:has(#inventorySection:target) .command-nav a[href="#inventorySection"],
 body:has(#agentSwarm:target) .command-nav a[href="#agentSwarm"] { color: var(--cyan); background: rgba(72,213,232,.08); }
-#overviewMetrics,#map,#reliefOperations,#inventorySection,#agentSwarm { scroll-margin-top: 18px; }
+#appHeader,#overviewMetrics,#map,#reliefOperations,#inventorySection,#agentSwarm { scroll-margin-top: 18px; }
 
 /* Metrics rail: concise, readable, and distinct from the live workspace */
 header > .grid {
@@ -185,6 +185,7 @@ main {
   padding: 16px clamp(12px, 1.6vw, 24px)!important;
 }
 main > section {
+  grid-column: auto!important;
   min-width: 0;
   min-height: 660px!important;
   max-height: 720px!important;
